@@ -1,0 +1,55 @@
+{
+  "name": "coffre",
+  "productName": "Coffre",
+  "version": "1.0.0",
+  "description": "Sauvegarde locale chiffrée et tableaux de bord hors ligne des outils libres pour associations",
+  "main": "main.js",
+  "author": "waqf-dev",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "start": "electron .",
+    "test": "node tests/test.mjs",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac"
+  },
+  "build": {
+    "appId": "org.waqf-dev.coffre",
+    "productName": "Coffre",
+    "files": [
+      "main.js",
+      "preload.js",
+      "coffre/**",
+      "ui/**",
+      "icones/**"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "icones/icone.png",
+      "artifactName": "Coffre-installation-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "icones/icone.png",
+      "category": "public.app-category.productivity",
+      "artifactName": "Coffre-${version}-${arch}.${ext}"
+    },
+    "directories": {
+      "output": "dist"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "@electric-sql/pglite": "^0.3.16"
+  },
+  "dependencies": {
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  }
+}

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'">
+<title>Coffre</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="coffre.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="grow"><h1>Coffre</h1><div class="sub">sauvegardes chiffrées et tableaux de bord hors ligne de vos outils</div></div>
+    <span id="prog" class="prog-txt" hidden></span>
+    <button id="verrouiller" hidden>🔒 Verrouiller</button>
+  </div>
+</header>
+<nav class="tabs" id="tabs" hidden>
+  <button data-tab="tableau" class="on">Tableau de bord</button>
+  <button data-tab="outils">Outils et sauvegardes</button>
+  <button data-tab="reglages">Réglages</button>
+</nav>
+<main class="wrap" id="main"></main>
+<div id="sheet" class="sheet-bg" hidden><div class="sheet" id="sheet-body" style="max-width:640px"></div></div>
+<script src="tableaux.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
