@@ -8,13 +8,15 @@ const crypto = require("node:crypto");
 const { deriverCle, chiffrer, dechiffrer } = require("./chiffre");
 const SB = require("./supabase");
 const { OUTILS } = require("./outils");
+const { Donnees } = require("./donnees");
 
 const GARDER = 30;
 const dossierDe = (o) => (o.nom || o.type).replace(/[\\/:*?"<>|.]+/g, "-").trim().slice(0, 60) || o.id;
 const horodatage = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}_${String(d.getHours()).padStart(2, "0")}h${String(d.getMinutes()).padStart(2, "0")}`;
 
 class Coffre {
-  constructor(racine) { this.racine = racine; this.cle = null; this.conf = null; this.sessions = new Map(); }
+  constructor(racine) { this.racine = racine; this.cle = null; this.conf = null; this.sessions = new Map(); this.donnees = null; }
+  _ouvrirDonnees() { this.donnees = new Donnees(this.racine, this.cle); this.donnees.charger(); }
   get fichierConf() { return path.join(this.racine, "coffre.json"); }
   existe() { return fs.existsSync(this.fichierConf); }
   ouvert() { return !!this.cle; }
@@ -27,15 +29,15 @@ class Coffre {
     const sel = crypto.randomBytes(16);
     this.cle = await deriverCle(mdp, sel);
     this.conf = { v: 1, sel: sel.toString("base64"), verif: chiffrer(this.cle, { coffre: true }).toString("base64"), garder: GARDER, outils: [], cree_le: new Date().toISOString() };
-    this._ecrireConf();
+    this._ecrireConf(); this._ouvrirDonnees();
   }
   async deverrouiller(mdp) {
     const conf = JSON.parse(fs.readFileSync(this.fichierConf, "utf8"));
     const cle = await deriverCle(mdp, Buffer.from(conf.sel, "base64"));
     try { dechiffrer(cle, Buffer.from(conf.verif, "base64")); } catch (e) { throw new Error("Mot de passe maître incorrect."); }
-    this.cle = cle; this.conf = conf;
+    this.cle = cle; this.conf = conf; this._ouvrirDonnees();
   }
-  verrouiller() { this.cle = null; this.conf = null; this.sessions.clear(); }
+  verrouiller() { this.cle = null; this.conf = null; this.donnees = null; this.sessions.clear(); }
   _exiger() { if (!this.cle) throw new Error("Coffre verrouillé."); }
 
   // ---------------------------------------------------------------- Outils
@@ -55,8 +57,13 @@ class Coffre {
     this.conf.outils.push(o); this._ecrireConf();
     return { ...o };
   }
-  modifierOutil(id, { nom }) {
+  modifierOutil(id, { nom, site }) {
     this._exiger(); const o = this._outil(id); const ancien = path.join(this.racine, dossierDe(o));
+    if (site !== undefined) {
+      const s = String(site || "").trim().replace(/\/+$/, "").replace(/^(?!https?:\/\/)(?=.)/, "https://");
+      if (s && !/^https:\/\/[^\s/]+/.test(s)) throw new Error("Adresse du site invalide (https://…).");
+      o.site = s; if (nom === undefined) { this._ecrireConf(); return; }
+    }
     const n = String(nom || "").trim(); if (!n) throw new Error("Nom obligatoire.");
     if (this.conf.outils.some((x) => x.id !== id && dossierDe(x).toLowerCase() === dossierDe({ nom: n }).toLowerCase())) throw new Error("Un outil porte déjà ce nom.");
     o.nom = n; const nouveau = path.join(this.racine, dossierDe(o));
@@ -153,7 +160,9 @@ class Coffre {
       }
     }
     const outils = this.conf.outils.map((o) => (o.secret ? { ...o, secret: chiffrer(cle, dechiffrer(this.cle, Buffer.from(o.secret, "base64"))).toString("base64") } : o));
+    const validerDonnees = this.donnees.rechiffrer(cle);
     for (const p of fichiers) fs.renameSync(p + ".tmp", p);
+    validerDonnees();
     this.conf = { ...this.conf, sel: sel.toString("base64"), verif: chiffrer(cle, { coffre: true }).toString("base64"), outils };
     this.cle = cle; this._ecrireConf();
   }

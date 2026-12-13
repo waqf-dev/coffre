@@ -158,6 +158,75 @@ ligne 2 ; « guillemets »', '{"erreurs": ["x"]}'),
   })
 } else console.log('  (migrations Aïd absentes : test sauté)')
 
+// ---------------------------------------------------------------- Données locales du logiciel et archive en clair
+console.log('\nDonnées locales et archive')
+{
+  const { Donnees } = require('../coffre/donnees.js')
+  const { exporterArchive } = require('../coffre/archive.js')
+  const R = fs.mkdtempSync(path.join(os.tmpdir(), 'coffre-donnees-'))
+  const cle = await deriverCle('motdepasse-test-123', Buffer.alloc(16, 7)), cle2 = await deriverCle('autre-motdepasse-456', Buffer.alloc(16, 9))
+  const D = new Donnees(R, cle); D.charger()
+  await ok('fiche vide par défaut, section inconnue refusée', () => D.tout().asso.regime === '1905' && (() => { try { D.enregistrer('pirate', {}); return false } catch { return true } })())
+  await ok('enregistrer puis relire (chiffré sur le disque)', () => {
+    D.enregistrer('asso', { ...D.tout().asso, nom: 'Association Essai', ville: 'Ville' })
+    const brut = fs.readFileSync(path.join(R, 'donnees.coffre'))
+    const E = new Donnees(R, cle); E.charger(); return E.tout().asso.nom === 'Association Essai' && !brut.toString('latin1').includes('Essai')
+  })
+  await refuse('reçu fiscal avec contrepartie', () => D.emettreRecu({ donateur_nom: 'A', donateur_adresse: 'B', montant: 10, date_don: '2026-01-02', contrepartie: true }))
+  await refuse('reçu fiscal sans adresse', () => D.emettreRecu({ donateur_nom: 'A', donateur_adresse: '', montant: 10, date_don: '2026-01-02' }))
+  await refuse('reçu fiscal daté dans le futur', () => D.emettreRecu({ donateur_nom: 'A', donateur_adresse: 'B', montant: 10, date_don: '2999-01-01' }))
+  await ok('numérotation continue par année, annulation sans trou', () => {
+    const a = D.emettreRecu({ donateur_nom: 'A', donateur_adresse: 'B', montant: 10, date_don: '2026-01-02' })
+    const b = D.emettreRecu({ donateur_nom: 'C', donateur_adresse: 'D', montant: 20.5, date_don: '2026-03-02' })
+    const c = D.emettreRecu({ donateur_nom: 'E', donateur_adresse: 'F', montant: 5, date_don: '2025-12-30' })
+    D.annulerRecu(b.id, 'erreur de montant')
+    const d = D.emettreRecu({ donateur_nom: 'G', donateur_adresse: 'H', montant: 7, date_don: '2026-04-02' })
+    return a.numero === '2026-0001' && b.numero === '2026-0002' && c.numero === '2025-0001' && d.numero === '2026-0003'
+  })
+  await refuse('annuler un reçu sans motif', () => D.annulerRecu(D.tout().recus.liste[0].id, ''))
+  const src = path.join(R, 'statuts.pdf'); fs.writeFileSync(src, '%PDF-1.4 statuts confidentiels')
+  const idPerso = path.join(R, 'cni.jpg'); fs.writeFileSync(idPerso, 'photo identite')
+  let doc
+  await ok('document chiffré à part, nom absent du disque, relu à l\'identique', () => {
+    doc = D.ajouterDocument(src, { categorie: '01', sous: 'Statuts', titre: 'Statuts 2024', date: '2024-05-01' })
+    D.ajouterDocument(idPerso, { categorie: '10', sous: "Pièces d'identité", restreint: true })
+    const f = fs.readFileSync(path.join(R, '_Documents', doc.id + '.doc'))
+    return !f.toString('latin1').includes('confidentiels') && D.lireDocument(doc.id).contenu.toString() === '%PDF-1.4 statuts confidentiels'
+  })
+  await ok('modifier puis supprimer un document efface le fichier chiffré', () => {
+    const x = D.ajouterDocument(src, { categorie: '05' }); D.modifierDocument(x.id, { titre: 'Assurance', echeance: '2027-01-01' })
+    const t = D.tout().documents.find((y) => y.id === x.id).titre; D.supprimerDocument(x.id)
+    return t === 'Assurance' && !fs.existsSync(path.join(R, '_Documents', x.id + '.doc')) && D.tout().documents.length === 2
+  })
+  await ok('une copie du jour dans _Logiciel', () => D.copies().length === 1)
+  D.enregistrer('erp', { niveaux: [{ nom: 'Salle', position: 'rdc', places: 0, bancs: 3, surface: 100 }], controles: [{ nom: 'Extincteurs', dernier: '2026-01-15', periodicite: 12, actif: true }], rondes: [{ le: '2026-02-01', par: 'X', ok: '6/6', anomalies: '' }] })
+  const cible = fs.mkdtempSync(path.join(os.tmpdir(), 'coffre-archive-'))
+  await ok('archive complète : documents rangés, registres, manifeste, sommaire ; accès restreint exclu', () => {
+    const x = exporterArchive({ donnees: D.tout(), lireDoc: (id) => D.lireDocument(id).contenu, cible, profil: 'complete', restreint: false })
+    const tous = fs.readdirSync(x.dossier, { recursive: true }).map(String)
+    const ctl = fs.readFileSync(path.join(x.dossier, '00 Registres', 'Registre de sécurité - contrôles.csv'), 'utf8')
+    const eff = fs.readFileSync(path.join(x.dossier, '00 Registres', 'Établissement (effectif).csv'), 'utf8')
+    const man = fs.readFileSync(path.join(x.dossier, 'MANIFESTE_SHA256.txt'), 'utf8')
+    return tous.some((f) => /01 Gouvernance[\\/]Statuts[\\/]2024-05-01 - Statuts 2024\.pdf$/.test(f)) && !tous.some((f) => /^10 /.test(f))
+      && /2027-01-15/.test(ctl) && /;206\r?$/m.test(eff) && /2026-0003/.test(fs.readFileSync(path.join(x.dossier, '00 Registres', 'Registre des reçus fiscaux.csv'), 'utf8'))
+      && man.includes('Statuts 2024.pdf') && fs.existsSync(path.join(x.dossier, '00_SOMMAIRE.html'))
+  })
+  await ok('archive préfecture avec accès restreint : seulement la gouvernance', () => {
+    const c2 = fs.mkdtempSync(path.join(os.tmpdir(), 'coffre-archive-'))
+    const x = exporterArchive({ donnees: D.tout(), lireDoc: (id) => D.lireDocument(id).contenu, cible: c2, profil: 'prefecture', restreint: true })
+    const tous = fs.readdirSync(x.dossier, { recursive: true }).map(String); fs.rmSync(c2, { recursive: true, force: true })
+    return tous.some((f) => /Statuts 2024\.pdf$/.test(f)) && !tous.some((f) => /cni/.test(f) || /Registre des reçus/.test(f))
+  })
+  await refuse('deux archives du même profil le même jour dans le même dossier', () => exporterArchive({ donnees: D.tout(), lireDoc: (id) => D.lireDocument(id).contenu, cible, profil: 'complete' }))
+  await ok('rechiffrement : nouvelle clé lit tout, ancienne clé ne lit plus', () => {
+    const valider = D.rechiffrer(cle2); valider()
+    const N = new Donnees(R, cle2); N.charger()
+    let ancienne = true; try { const O = new Donnees(R, cle); O.charger() } catch { ancienne = false }
+    return N.tout().asso.nom === 'Association Essai' && N.lireDocument(doc.id).contenu.toString().includes('statuts') && !ancienne
+  })
+  fs.rmSync(R, { recursive: true, force: true }); fs.rmSync(cible, { recursive: true, force: true })
+}
+
 srv.close(); fs.rmSync(racine, { recursive: true, force: true })
 console.log(echecs ? `\n${echecs} ÉCHEC(S)` : '\nTous les tests passent.')
 process.exit(echecs ? 1 : 0)

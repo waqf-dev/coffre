@@ -20,6 +20,30 @@
   }
 
   const TABLEAUX = {
+    cotisations: {
+      choix: (c) => { const st = T(c, "structure")[0] || {}; const p = new Set([st.periode_courante, ...T(c, "engagements").map((x) => x.periode), ...T(c, "cotisations").map((x) => x.periode)].filter(Boolean));
+        return [...p].sort().reverse().map((x) => ({ id: x, l: x + (x === st.periode_courante ? " (en cours)" : "") })); },
+      calcul(c, per) {
+        const d = { adherents: T(c, "adherents"), engagements: T(c, "engagements"), cotisations: T(c, "cotisations"), relances: T(c, "relances") };
+        const E = window.COTIS.etats(d, per), act = E.filter((x) => x.etat !== "inactif"), ok = act.filter((x) => x.etat === "ajour"), rel = act.filter((x) => ["retard", "attente"].includes(x.etat));
+        const V = d.cotisations.filter((x) => x.periode === per && !x.annule), tot = somme(V, (x) => x.montant);
+        const mp = window.COTIS.moisDe(per), parMois = mp.map((m) => [window.COTIS.nomMois(m.mois), somme(V.filter((x) => (x.mois || new Date(x.date_paiement + "T12:00:00").getMonth() + 1) === m.mois), (x) => x.montant)]);
+        const mens = d.engagements.filter((e) => e.periode === per && e.frequence === "mensuel" && e.montant);
+        return {
+          tuiles: [["Adhérents actifs", nb(act.length), nb(E.length - act.length) + " inactif(s)"], ["À jour", nb(ok.length), pct(ok.length, act.length) + " des actifs", "vert"],
+            ["À relancer", nb(rel.length), nb(rel.filter((x) => x.etat === "retard").length) + " en retard", rel.length ? "rouge" : ""], ["Encaissé " + per, eur(tot), nb(V.length) + " versement(s)"],
+            ["Engagements mensuels", eur(somme(mens, (e) => e.montant)), "par mois · " + nb(mens.length) + " adhérent(s)"], ["Reste attendu", eur(somme(act, (x) => x.du)), "mois écoulés non versés", "orange"]],
+          barres: [{ titre: "Encaissé par mois", lignes: parMois.map(([k, v]) => [k, v, eur(v)]) }, { titre: "Par mode de paiement", lignes: repartition(V, (x) => x.mode, (x) => x.montant).map(([k, v]) => [k, v, eur(v)]) },
+            { titre: "Par personne qui a reçu", lignes: repartition(V, (x) => x.recu_par, (x) => x.montant).map(([k, v]) => [k, v, eur(v)]) }],
+          grille: { mois: mp, lignes: act.map((x) => ({ nom: [x.a.nom, x.a.prenom].filter(Boolean).join(" "), eng: x.e, verses: x.verses, total: x.total, etat: x.libelle })) },
+          tableaux: [
+            { titre: "À relancer", colonnes: ["Nom", "Téléphone", "Situation", "Reste", "Dernière relance"], num: [3], lignes: rel.sort((a, b) => b.du - a.du).map((x) => [[x.a.nom, x.a.prenom].join(" "), x.a.tel, x.libelle + (x.manquants.length ? " (" + x.manquants.map(window.COTIS.nomMois).join(", ") + ")" : ""), x.du ? eur(x.du) : "", x.relance ? date(x.relance.le) + " · " + x.relance.canal : "jamais"]) },
+            { titre: "Adhérents", colonnes: ["N°", "Nom", "Téléphone", "Engagement", "Versé", "État"], num: [0, 4], lignes: E.map((x) => [x.a.numero, [x.a.nom, x.a.prenom].join(" "), x.a.tel, x.e ? (x.e.frequence + (x.e.montant ? " · " + eur(x.e.montant) : "") + (x.e.mode ? " · " + x.e.mode : "")) : "", x.total ? eur(x.total) : "", x.libelle]) },
+            { titre: "Derniers versements", colonnes: ["Date", "Nom", "Montant", "Mode", "Reçu par"], num: [2], lignes: V.slice().sort((a, b) => b.date_paiement.localeCompare(a.date_paiement)).slice(0, 200).map((x) => { const a = d.adherents.find((y) => y.id === x.adherent_id) || {}; return [date(x.date_paiement), [a.nom, a.prenom].join(" "), eur(x.montant), x.mode, x.recu_par]; }) },
+          ],
+        };
+      },
+    },
     aid: {
       choix: (c) => T(c, "campagnes").map((x) => ({ id: x.id, l: x.nom + (x.date_aid ? " — " + date(x.date_aid) : "") })),
       calcul(c, id) {
@@ -38,6 +62,8 @@
             ["Servis", nb(serv.length), pct(serv.length, R.length)], ["Moutons pesés", nb(somme(pes, (x) => x.b.n)), pes.length ? "poids moyen " + (somme(pes, (x) => x.b.poids) / somme(pes, (x) => x.b.n)).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " kg" : ""],
             ["Total des pesées", eur(somme(pes, (x) => x.b.total)), "plus-value d'arrondi " + eur(somme(pes, (x) => x.b.plus))], ["Encaissé le jour J", eur(somme(PP, (p) => p.montant)), ""],
             ["Montants manquants", eur(somme(manq, (x) => x.b.manquant)), manq.length + " réservation(s)", manq.length ? "rouge" : ""]],
+          barres: [{ titre: "Encaissements par mode", lignes: modes.map((m) => { const v = somme(R.filter((r) => r.mode_acompte === m), (r) => r.acompte) + somme(PP.filter((p) => p.mode === m), (p) => p.montant); return [m, v, eur(v)]; }) },
+            { titre: "Avancement", lignes: [["Réservés", R.length, nb(R.length)], ["Arrivés", arr.length, nb(arr.length)], ["Pesés", pes.length, nb(pes.length)], ["Servis", serv.length, nb(serv.length)]] }],
           tableaux: [
             { titre: "Encaissements par mode", colonnes: ["Mode", "Acomptes", "Jour J", "Total"], num: [1, 2, 3],
               lignes: modes.map((m) => { const a = somme(R.filter((r) => r.mode_acompte === m), (r) => r.acompte), j = somme(PP.filter((p) => p.mode === m), (p) => p.montant); return [m, eur(a), eur(j), eur(a + j)]; }) },
@@ -61,8 +87,10 @@
           else if (ch.type === "choix") tableaux.push({ titre: ch.libelle, colonnes: ["Valeur", "Réservations"], num: [1], lignes: repartition(R, (r) => (r.donnees || {})[ch.cle]).map(([k, n]) => [k, nb(n)]) });
         }
         const txt = CH.filter((x) => x.type === "texte").slice(0, 2);
+        const parHeure = repartition(arr, (r) => new Date(r.arrive_le).toLocaleTimeString("fr-FR", { hour: "2-digit" }) + " h").sort((a, b) => a[0].localeCompare(b[0]));
+        var barres = [{ titre: "Arrivées par heure", lignes: parHeure.map(([k, v]) => [k, v, nb(v)]) }];
         tableaux.unshift({ titre: "Liste", colonnes: ["N°", "Nom", "Arrivée"], num: [0], lignes: R.sort((a, b) => a.numero - b.numero).map((r) => [r.numero, txt.map((x) => (r.donnees || {})[x.cle] || "").join(" "), r.arrive_le ? new Date(r.arrive_le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : ""]) });
-        return { tuiles, tableaux };
+        return { tuiles, tableaux, barres };
       },
     },
     ramadhan: {
@@ -76,6 +104,9 @@
             ["Colis : bénéficiaires", nb(actifs.length), nb(actifs.filter((b) => b.remis).length) + " colis remis"], ["Chèques viande", nb(chq.length), eur(somme(chq, (x) => x.valeur))],
             ["Recettes", eur(somme(rec, (x) => x.montant)), nb(rec.length) + " ligne(s)"], ["Dépenses", eur(somme(dep, (x) => x.montant)), nb(dep.filter((d) => d.a_rembourser && !d.rembourse).length) + " à rembourser"],
             ["Solde", eur(somme(rec, (x) => x.montant) - somme(dep, (x) => x.montant)), "recettes − dépenses", somme(rec, (x) => x.montant) - somme(dep, (x) => x.montant) < 0 ? "rouge" : ""]],
+          barres: [{ titre: "Recettes et dépenses", lignes: [["Recettes", somme(rec, (x) => x.montant), eur(somme(rec, (x) => x.montant))], ["Dépenses", somme(dep, (x) => x.montant), eur(somme(dep, (x) => x.montant))]] },
+            { titre: "Dépenses par catégorie", lignes: repartition(dep, (x) => x.categorie || x.app, (x) => x.montant).map(([k, v]) => [k, v, eur(v)]) },
+            { titre: "Inscriptions iftar par jour", lignes: f("iftar_jours").sort((a, b) => String(a.jour).localeCompare(String(b.jour))).slice(0, 31).map((j) => { const n = ins.filter((i) => i.jour === j.jour).length; return [date(j.jour), n, nb(n) + " / " + nb(j.couverts)]; }) }],
           tableaux: [
             { titre: "Recettes par mode", colonnes: ["Mode", "Montant"], num: [1], lignes: repartition(rec, (x) => x.mode, (x) => x.montant).map(([k, v]) => [k, eur(v)]) },
             { titre: "Dépenses par catégorie", colonnes: ["Catégorie", "Montant"], num: [1], lignes: repartition(dep, (x) => x.categorie || x.app, (x) => x.montant).map(([k, v]) => [k, eur(v)]) },
@@ -99,6 +130,9 @@
         return {
           tuiles: [["Élèves", nb(st.length), nb(fam.size) + " famille(s)"], ["Classes", nb(cl.length), ""], ["Cotisations dues", eur(du), nb(cot.length) + " famille(s)"],
             ["Encaissé", eur(paye), pct(paye, du)], ["Reste à encaisser", eur(Math.max(0, du - paye)), nb(impayes.length) + " famille(s)", impayes.length ? "rouge" : ""], ["Familles (total)", nb(T(c, "families").length), ""]],
+          barres: [{ titre: "Dû, encaissé et reste", lignes: [["Dû", du, eur(du)], ["Encaissé", paye, eur(paye)], ["Reste", Math.max(0, du - paye), eur(Math.max(0, du - paye))]] },
+            { titre: "Paiements par mode", lignes: repartition(pay, (x) => x.mode_paiement, (x) => x.montant).map(([k, v]) => [k, v, eur(v)]) },
+            { titre: "Élèves par classe", lignes: cl.map((x) => { const n = ins.filter((i) => i.class_id === x.id && st.some((s) => s.id === i.student_id)).length; return [x.nom_classe, n, nb(n)]; }).sort((a, b) => String(a[0]).localeCompare(String(b[0]), "fr", { numeric: true })) }],
           tableaux: [
             { titre: "Effectifs par classe", colonnes: ["Classe", "Élèves"], num: [1], lignes: cl.map((x) => [x.nom_classe, nb(ins.filter((i) => i.class_id === x.id && st.some((s) => s.id === i.student_id)).length)]).sort((a, b) => String(a[0]).localeCompare(String(b[0]), "fr", { numeric: true })) },
             { titre: "Paiements par mode", colonnes: ["Mode", "Montant"], num: [1], lignes: repartition(pay, (x) => x.mode_paiement, (x) => x.montant).map(([k, v]) => [k, eur(v)]) },

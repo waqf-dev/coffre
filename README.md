@@ -1,32 +1,48 @@
 # Coffre
 
-Logiciel libre et gratuit, pour **Windows et Mac**, qui garde **sur l'ordinateur de l'association** une copie **chiffrée** des données
-de ses outils libres (**Madrassa**, **Ramadhan**, **Réservations**, **Aïd**) et en affiche les **tableaux de bord même sans Internet**.
+Logiciel de bureau libre et gratuit, pour **Windows et Mac**, qui sert de **logiciel de gestion de l'association** (en marque blanche :
+il prend le nom, le logo et la couleur de votre association) et garde **sur son ordinateur**, **chiffré**, tout ce qui compte :
 
-- **Une sauvegarde par jour et par outil**, automatiquement, tant que le Coffre est ouvert, et un bouton **Sauvegarder maintenant**.
-  Les **30 dernières** sont gardées, rangées **par outil**, une par fichier daté.
-- **Chiffrement** : tout est protégé par un **mot de passe maître** (scrypt + AES-256-GCM). Sans lui, les fichiers sont illisibles.
-- **Lecture seule** : le Coffre se connecte une fois avec le compte **administrateur** de chaque outil (code de double authentification
-  pour Madrassa) ; il ne garde **pas** le mot de passe, seulement une autorisation de lecture, chiffrée. Il ne modifie jamais rien.
-- **Tableaux de bord hors ligne** : choisissez l'outil, la sauvegarde (date), puis la campagne, l'événement, la saison ou l'année scolaire.
-  Toutes les tables sont aussi consultables, avec recherche.
-- **Export** d'une sauvegarde : **Excel** (une feuille par table), **JSON**, et **restauration.sql** pour remettre les données
-  dans une **nouvelle installation** de l'outil (par exemple si le projet Supabase a été perdu ou suspendu).
-- **Aucune donnée n'est envoyée ailleurs** que vers les sites de vos propres outils.
+- **Outils en ligne liés** (vous choisissez lesquels) : **Cotisations**, **Madrassa**, **Ramadhan**, **Réservations**, **Aïd**.
+  Pour chacun : un **tableau de bord** complet consultable **sans Internet** (chiffres, graphiques, grille mensuelle, listes à relancer…),
+  **une sauvegarde chiffrée par jour** (30 gardées), un bouton **Sauvegarder maintenant**, l'**export Excel**, et un bouton
+  **Ouvrir l'espace admin** qui ouvre le site de l'outil dans une fenêtre du logiciel (connexion gardée sur cet ordinateur).
+- **Documents** : statuts, PV, assurances, contrats, factures… rangés par catégorie (01 Gouvernance → 10 Accès restreint),
+  **chaque fichier chiffré à part**, avec recherche, dates d'**échéance** et rappels.
+- **Conformité** : un diagnostic des obligations (loi 1905, loi du 24 août 2021, reçus fiscaux, financements étrangers, ERP, enfants,
+  données personnelles, salariés) en rouge / orange / vert, avec l'action à mener.
+- **Sécurité ERP** : calcul de l'**effectif** et de la **catégorie** (type V), **registre de sécurité** (contrôles périodiques, prochaines dates),
+  **rondes**, registre en PDF.
+- **Actes et reçus** : convocation et PV d'AG, comptes rendus, PV de passation, déclaration de manifestation sur la voie publique,
+  **reçus fiscaux** numérotés sans trou (refus si contrepartie) et totaux annuels à déclarer. Tout est enregistré en PDF et **rangé automatiquement**.
+- **Affichage** : affiches A4 (consignes incendie, sortie de secours, capacité, dons…) aux couleurs de l'association.
+- **Archives en clair** lisibles sans le logiciel (profils : complète, préfecture, commission de sécurité, reçus fiscaux, passation),
+  avec sommaire et empreinte SHA-256 de chaque fichier.
+- **Mises à jour automatiques sans réinstaller** (Windows : téléchargées puis installées à la fermeture ; Mac : le logiciel prévient
+  et ouvre la page de téléchargement, car il n'est pas signé). Vos données ne sont jamais touchées par une mise à jour.
+
+Chiffrement : **mot de passe maître** (scrypt + AES-256-GCM). Sans lui, rien n'est lisible.
+Le logiciel ne contacte **que** les sites de vos outils et la page des versions sur GitHub (mises à jour).
+
+Limites actuelles : un seul poste (pas de synchronisation entre plusieurs ordinateurs) ; les modèles de reçu fiscal et d'actes
+sont à faire valider par un juriste avant usage.
 
 ## Installer
 
 Téléchargez l'installateur dans **[Releases](../../releases)** (`Coffre-installation-….exe` pour Windows, `Coffre-….dmg` pour Mac)
-et suivez **[docs/GUIDE.md](docs/GUIDE.md)** (PDF : `Guide_Coffre.pdf`).
+et suivez **[docs/GUIDE.md](docs/GUIDE.md)**.
 
 ## Développement
 
-- `main.js` : fenêtre et opérations sensibles (fichiers, réseau, chiffrement) ; `preload.js` : les seules fonctions accessibles à l'interface ;
-- `coffre/` : chiffrement, connexion Supabase (mot de passe, double authentification, renouvellement), sauvegarde, export, liste des tables par outil ;
-- `ui/` : interface et calcul des tableaux de bord ;
-- `npm install && npm test` : tests sans Internet (faux serveur Supabase, restauration réelle dans une base PGlite avec les migrations de l'outil Aïd) ;
-- `npm start` : lancer ; `npm run dist:win` / `dist:mac` : construire l'installateur. Une étiquette `v*` poussée construit et publie
-  les installateurs Windows et Mac (GitHub Actions). Les installateurs ne sont pas signés (voir le guide pour le premier lancement).
+- `main.js` : fenêtre et opérations sensibles (fichiers, réseau, chiffrement, PDF, fenêtres admin) ; `preload.js` : les seules fonctions accessibles à l'interface ;
+- `coffre/` : chiffrement, connexion Supabase, sauvegardes des outils (`coffre.js`, `outils.js`), données locales et documents (`donnees.js`),
+  archive en clair (`archive.js`), mises à jour (`miseajour.js`), export ;
+- `ui/` : interface (`app.js` : accueil, outils, archives, réglages ; `modules.js` : documents, conformité, sécurité, actes, affichage),
+  règles métier (`regles.js`), tableaux de bord (`tableaux.js`, `cotis.js` = même calcul que l'outil Cotisations) ;
+- `npm install && npm test` : tests sans Internet ;
+- `npm start` : lancer ; `npm run dist:win` / `dist:mac` : construire. Une étiquette `v*` poussée construit et publie les installateurs
+  **et** les fichiers `latest.yml` / `latest-mac.yml` / `.blockmap` utilisés par les mises à jour automatiques.
+  Pour publier une mise à jour : changer `version` dans `package.json`, puis `git tag vX.Y.Z && git push --tags`.
 
 ## Mis à disposition gratuitement
 

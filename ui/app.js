@@ -1,52 +1,66 @@
-// Interface du Coffre (aucun accès direct aux fichiers ni au réseau : tout passe par window.coffre).
-(async function () {
+// Interface du logiciel (aucun accès direct aux fichiers ni au réseau : tout passe par window.coffre).
+// Ce fichier : outils communs (window.U), verrou, menu, accueil, pages des outils en ligne, archives, réglages.
+// modules.js ajoute : documents, conformité, sécurité ERP, actes et reçus, affichage.
+(function () {
   "use strict";
-  const K = window.coffre;
+  const K = window.coffre, RG = window.REGLES;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const main = $("#main");
+  const esc = RG.esc;
+  const eur = (n) => Number(n || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
   const quand = (iso) => (iso ? new Date(iso).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "jamais");
-  const dateFichier = (f) => { const m = f.match(/^(\d{4})-(\d\d)-(\d\d)_(\d\d)h(\d\d)/); return m ? `${m[3]}/${m[2]}/${m[1]} à ${m[4]}h${m[5]}` : f; };
+  const dateFichier = (f) => { const m = f.match(/^(\d{4})-(\d\d)-(\d\d)(?:_(\d\d)h(\d\d))?/); return m ? `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` à ${m[4]}h${m[5]}` : ""}` : f; };
   const taille = (o) => (o > 1e6 ? (o / 1e6).toFixed(1) + " Mo" : Math.max(1, Math.round(o / 1e3)) + " ko");
-  let ETAT = null, TAB = "tableau", OUTILS = [], SEL = { outil: null, fichier: null, choix: null, table: null }, DONNEES = null;
+  const main = $("#main");
+  const S = { ETAT: null, OUTILS: [], D: null, PAGE: "accueil", SEL: {}, CACHE: {} };
+  const PAGES = {};
 
-  function msg(el, t, ok) { if (!el) return; el.innerHTML = t ? `<div class="msg ${ok ? "ok" : "err"}">${esc(t)}</div>` : ""; }
-  function feuille(html) {
-    const fond = $("#sheet"), corps = $("#sheet-body"); corps.innerHTML = html; fond.hidden = false;
+  function msg(el, t, type) { if (!el) return; el.innerHTML = t ? `<div class="msg ${type === true ? "ok" : type || "err"}">${esc(t)}</div>` : ""; }
+  function feuille(html, large) {
+    const fond = $("#sheet"), corps = $("#sheet-body"); corps.style.maxWidth = large ? "900px" : "620px"; corps.innerHTML = html; fond.hidden = false;
     const fermer = () => { fond.hidden = true; corps.innerHTML = ""; };
     $$("[data-fermer]", corps).forEach((b) => (b.onclick = fermer));
     return { corps, fermer };
   }
-  const demander = (q, bouton) => new Promise((ok) => {
-    const f = feuille(`<h2 style="font-size:18px">Confirmer</h2><p>${esc(q)}</p><div class="toolbar"><button class="btn" data-fermer>Retour</button><span class="grow"></span><button class="btn danger" id="dm-ok">${esc(bouton)}</button></div>`);
+  const demander = (q, bouton = "Confirmer") => new Promise((ok) => {
+    const f = feuille(`<h2>Confirmer</h2><p>${esc(q)}</p><div class="pied"><button class="btn" data-fermer>Retour</button><span class="grow"></span><button class="btn d" id="dm-ok">${esc(bouton)}</button></div>`);
     $("#dm-ok", f.corps).onclick = () => { f.fermer(); ok(true); }; $$("[data-fermer]", f.corps).forEach((b) => b.addEventListener("click", () => ok(false)));
   });
+  function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(e._t); e._t = setTimeout(() => (e.hidden = true), 3200); }
+  const erreur = (e) => toast(e.message || String(e));
+  async function pdf(html, nom, opts) { try { const p = await K.pdf(html, nom, opts); if (p) toast("PDF enregistré" + (opts && opts.ranger ? " et rangé dans Documents" : "")); return p; } catch (e) { erreur(e); } }
+  async function rechargerDonnees() { S.D = await K.donnees(); return S.D; }
+  async function enregistrer(section, valeur, action) { await K.enregistrer(section, valeur, action); await rechargerDonnees(); menu(); }
 
-  K.surProgression((p) => { const e = $("#prog"); e.hidden = !p; if (p) e.textContent = `Sauvegarde… ${p.i}/${p.n} (${p.table})`; });
-  K.surMaj(async () => { if (ETAT && ETAT.ouvert) { OUTILS = await K.outils(); if (TAB === "outils") rOutils(); } });
+  window.U = { K, $, $$, esc, eur, quand, taille, msg, feuille, demander, toast, erreur, pdf, S, PAGES, enregistrer, rechargerDonnees, aller: (p) => aller(p), menu: () => menu() };
+
+  K.surProgression((p) => { const e = $("#prog"); if (!e) return; e.hidden = !p; if (p) e.textContent = `Sauvegarde… ${p.i}/${p.n} (${p.table})`; });
+  K.surMaj(async () => { if (S.ETAT && S.ETAT.ouvert) { S.OUTILS = await K.outils(); if (S.PAGE === "accueil" || S.PAGE.startsWith("outil:")) aller(S.PAGE); } });
+  K.surMajLogiciel((x) => { if (S.ETAT) S.ETAT.maj = x; if (!S.D) return; if (x.statut === "prete" || x.statut === "a_telecharger") menu(); if (S.PAGE === "reglages") aller("reglages"); });
 
   // ---------------------------------------------------------------- Verrou
   async function demarrer() {
-    ETAT = await K.etat();
-    const ouvert = ETAT.ouvert;
-    $("#tabs").hidden = !ouvert; $("#verrouiller").hidden = !ouvert;
-    if (!ouvert) return ETAT.existe ? ecranDeverrouiller() : ecranCreer();
-    OUTILS = await K.outils();
-    afficher(OUTILS.length ? TAB : "outils");
+    S.ETAT = await K.etat();
+    const v = $("#verrou");
+    if (!S.ETAT.ouvert) { $("#app").hidden = true; v.hidden = false; return S.ETAT.existe ? ecranDeverrouiller(v) : ecranCreer(v); }
+    v.hidden = true; $("#app").hidden = false;
+    S.OUTILS = await K.outils(); await rechargerDonnees();
+    document.title = (S.D.asso.nom || "Association") + " · Coffre";
+    if (/^#[0-9a-f]{6}$/i.test(S.D.asso.couleur || "")) document.documentElement.style.setProperty("--c", S.D.asso.couleur);
+    aller(!S.D.asso.nom ? "reglages" : S.PAGE);
   }
-  function ecranCreer() {
-    main.innerHTML = `<div class="card verrou"><h2 style="font-size:20px">Créer votre Coffre</h2>
-      <p>Le Coffre garde sur <b>cet ordinateur</b> une copie <b>chiffrée</b> des données de vos outils (Madrassa, Ramadhan, Réservations, Aïd),
-      rangée par outil, et en affiche les tableaux de bord <b>même sans Internet</b>.</p>
-      <label class="f">Emplacement</label><div class="toolbar"><code class="grow small" id="v-racine">${esc(ETAT.racine)}</code><button class="btn sm" id="v-choisir">Changer</button></div>
-      <label class="f">Mot de passe maître (10 caractères minimum)</label><input type="password" id="v-m1" class="gros" autocomplete="new-password">
-      <label class="f">Retapez-le</label><input type="password" id="v-m2" class="gros" autocomplete="new-password">
-      <div class="alerte-mdp"><b>Notez ce mot de passe sur papier</b> et rangez-le en lieu sûr (coffre de l'association). Sans lui, les sauvegardes sont <b>illisibles</b> :
+  function ecranCreer(v) {
+    v.innerHTML = `<div class="card verrou"><h2>Bienvenue</h2>
+      <p>Ce logiciel garde sur <b>cet ordinateur</b>, <b>chiffrés</b> : les documents de l'association, le registre de sécurité, les reçus fiscaux,
+      et une copie quotidienne des données de vos outils en ligne (Cotisations, Madrassa, Ramadhan, Réservations, Aïd). Tout reste lisible <b>sans Internet</b>.</p>
+      <label class="f">Emplacement</label><div class="row"><code class="grow small" id="v-racine">${esc(S.ETAT.racine)}</code><button class="btn sm" id="v-choisir">Changer</button></div>
+      <label class="f">Mot de passe maître (10 caractères minimum)</label><input type="password" id="v-m1" autocomplete="new-password">
+      <label class="f">Retapez-le</label><input type="password" id="v-m2" autocomplete="new-password">
+      <div class="alerte-mdp"><b>Notez ce mot de passe sur papier</b> et rangez-le en lieu sûr (coffre de l'association). Sans lui, les données sont <b>illisibles</b> :
       personne, pas même les auteurs du logiciel, ne peut les ouvrir.</div>
       <label class="check"><input type="checkbox" id="v-note"> J'ai noté le mot de passe maître.</label>
-      <div id="v-msg"></div><button class="btn primary" style="width:100%;margin-top:12px" id="v-ok">Créer le Coffre</button></div>`;
-    $("#v-choisir").onclick = async () => { try { $("#v-racine").textContent = await K.choisirRacine(); ETAT = await K.etat(); if (ETAT.existe) demarrer(); } catch (e) { msg($("#v-msg"), e.message); } };
+      <div id="v-msg"></div><button class="btn p" style="width:100%;margin-top:12px" id="v-ok">Créer</button></div>`;
+    $("#v-choisir").onclick = async () => { try { $("#v-racine").textContent = await K.choisirRacine(); S.ETAT = await K.etat(); if (S.ETAT.existe) demarrer(); } catch (e) { msg($("#v-msg"), e.message); } };
     $("#v-ok").onclick = async () => {
       const a = $("#v-m1").value, b = $("#v-m2").value;
       if (a !== b) return msg($("#v-msg"), "Les deux mots de passe sont différents.");
@@ -54,176 +68,296 @@
       try { $("#v-ok").disabled = true; await K.creer(a); demarrer(); } catch (e) { $("#v-ok").disabled = false; msg($("#v-msg"), e.message); }
     };
   }
-  function ecranDeverrouiller() {
-    main.innerHTML = `<form class="card verrou" id="v-form"><h2 style="font-size:20px">🔒 Coffre verrouillé</h2>
-      <p class="muted small">${esc(ETAT.racine)}</p>
-      <label class="f">Mot de passe maître</label><input type="password" id="v-m" class="gros" autocomplete="current-password" autofocus>
-      <div id="v-msg"></div><button class="btn primary" style="width:100%;margin-top:12px" id="v-ok">Déverrouiller</button>
-      <p class="small muted" style="margin-top:10px">Autre Coffre ? <a href="#" id="v-autre">Choisir un autre dossier</a></p></form>`;
+  function ecranDeverrouiller(v) {
+    v.innerHTML = `<form class="card verrou" id="v-form"><h2>Logiciel verrouillé</h2><p class="muted small">${esc(S.ETAT.racine)}</p>
+      <label class="f">Mot de passe maître</label><input type="password" id="v-m" autocomplete="current-password" autofocus>
+      <div id="v-msg"></div><button class="btn p" style="width:100%;margin-top:12px" id="v-ok">Déverrouiller</button>
+      <p class="small muted" style="margin-top:10px">Autre dossier ? <a href="#" id="v-autre">Choisir un autre emplacement</a></p></form>`;
     $("#v-form").onsubmit = async (e) => { e.preventDefault(); $("#v-ok").disabled = true; msg($("#v-msg"), "Ouverture…", true);
       try { await K.deverrouiller($("#v-m").value); demarrer(); } catch (x) { $("#v-ok").disabled = false; msg($("#v-msg"), x.message); } };
     $("#v-autre").onclick = async (e) => { e.preventDefault(); try { await K.choisirRacine(); demarrer(); } catch (x) { msg($("#v-msg"), x.message); } };
   }
-  $("#verrouiller").onclick = async () => { await K.verrouiller(); DONNEES = null; SEL = { outil: null, fichier: null, choix: null, table: null }; demarrer(); };
+  async function verrouiller() { await K.verrouiller(); S.D = null; S.CACHE = {}; demarrer(); }
 
-  // ---------------------------------------------------------------- Onglets
-  $$("#tabs button").forEach((b) => (b.onclick = () => afficher(b.dataset.tab)));
-  function afficher(t) {
-    TAB = t; $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === t));
-    ({ tableau: rTableau, outils: rOutils, reglages: rReglages })[t]();
+  // ---------------------------------------------------------------- Menu
+  function badges() {
+    const b = {};
+    try {
+      const dg = RG.diagnostic(S.D.asso, S.D.diagnostic.reponses || {}, S.D.erp);
+      b.conformite = { n: dg.items.filter((x) => x.etat === "bad").length, r: true };
+      b.securite = { n: (S.D.erp.controles || []).filter((x) => x.actif !== false && RG.etatControle(x).etat === "bad").length, r: true };
+      b.documents = { n: S.D.documents.filter((d) => d.echeance && RG.joursAvant(d.echeance) <= 30).length };
+    } catch (e) { /* données incomplètes */ }
+    for (const o of S.OUTILS) if (!o.connecte || (o.derniere && o.derniere.ok === false)) b["outil:" + o.id] = { n: "!", r: true };
+    if (S.ETAT.maj && ["prete", "a_telecharger"].includes(S.ETAT.maj.statut)) b.reglages = { n: "1" };
+    return b;
+  }
+  function menu() {
+    const a = S.D.asso, b = badges();
+    const item = (p, l) => `<button data-p="${esc(p)}" class="${S.PAGE === p ? "on" : ""}"><span>${esc(l)}</span>${b[p] && b[p].n ? `<span class="n ${b[p].r ? "r" : ""}">${esc(b[p].n)}</span>` : ""}</button>`;
+    $("#nav").innerHTML = `<div class="asso">${a.logo ? `<img src="${a.logo}" alt="">` : ""}<div><b>${esc(a.nom || "Votre association")}</b><span>${esc({ 1905: "Association cultuelle (1905)", 1901: "Association loi 1901", mixte: "Associations 1905 et 1901" }[a.regime] || "")}</span></div></div>
+      ${item("accueil", "Accueil")}
+      ${S.OUTILS.length ? '<div class="sep">Outils en ligne</div>' + S.OUTILS.map((o) => item("outil:" + o.id, o.nom)).join("") : ""}
+      <div class="sep">Gestion</div>${item("documents", "Documents")}${item("conformite", "Conformité")}${item("securite", "Sécurité ERP")}${item("actes", "Actes et reçus")}${item("affichage", "Affichage")}
+      <div class="sep">Logiciel</div>${item("archives", "Sauvegardes et archives")}${item("reglages", "Réglages")}
+      <div class="grow"></div><span id="prog" class="prog-txt" hidden></span><button id="nav-verrou"><span>Verrouiller</span></button>
+      <div class="pied">Coffre ${esc(S.ETAT.version)} · logiciel libre</div>`;
+    $$("#nav [data-p]").forEach((x) => (x.onclick = () => aller(x.dataset.p)));
+    $("#nav-verrou").onclick = verrouiller;
+  }
+  async function aller(p) {
+    S.PAGE = p; menu(); main.scrollTop = 0;
+    try {
+      if (p.startsWith("outil:")) return await pageOutil(p.slice(6));
+      const f = PAGES[p]; if (!f) return aller("accueil");
+      await f(main);
+    } catch (e) { main.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
   }
 
-  // ---------------------------------------------------------------- Outils et sauvegardes
+  // ---------------------------------------------------------------- Accueil
+  async function dernieres(o) { // contenu de la dernière sauvegarde (gardé en mémoire)
+    if (!o.derniere || !o.derniere.fichier) return null;
+    const k = o.id + o.derniere.fichier; if (S.CACHE[k]) return S.CACHE[k];
+    try { const c = await K.lire(o.id, o.derniere.fichier); S.CACHE = { ...Object.fromEntries(Object.entries(S.CACHE).filter(([x]) => !x.startsWith(o.id))), [k]: c }; return c; } catch (e) { return null; }
+  }
+  PAGES.accueil = async (m) => {
+    const D = S.D, a = D.asso, dg = RG.diagnostic(a, D.diagnostic.reponses || {}, D.erp);
+    const ctl = (D.erp.controles || []).filter((x) => x.actif !== false).map((x) => ({ x, e: RG.etatControle(x) }));
+    const ech = [...D.documents.filter((d) => d.echeance).map((d) => ({ t: d.titre, date: d.echeance, p: "documents" })), ...(D.echeances || []).filter((e) => !e.faite).map((e) => ({ t: e.titre, date: e.date, p: "documents" })),
+      ...ctl.filter((c) => c.e.prochain).map((c) => ({ t: c.x.nom, date: c.e.prochain, p: "securite" }))].map((e) => ({ ...e, j: RG.joursAvant(e.date) })).sort((x, y) => x.j - y.j);
+    const todo = [];
+    for (const it of dg.items.filter((x) => x.etat === "bad").slice(0, 4)) todo.push(["bad", it.q.t, it.q.action || "Voir le diagnostic", "conformite"]);
+    for (const c of ctl.filter((c) => c.e.etat !== "ok").slice(0, 3)) todo.push([c.e.etat, `${c.x.nom} : ${c.e.libelle.toLowerCase()}`, "", "securite"]);
+    for (const e of ech.filter((e) => e.j <= 30 && e.p === "documents").slice(0, 3)) todo.push([e.j < 0 ? "bad" : "warn", `${e.t} : ${e.j < 0 ? "échue depuis " + -e.j + " j" : "échéance dans " + e.j + " j"}`, "", "documents"]);
+    for (const o of S.OUTILS.filter((o) => !o.connecte || !o.derniere || o.derniere.ok === false || Date.now() - new Date(o.derniere.le) > 3 * 864e5))
+      todo.push(["warn", `${o.nom} : ${!o.connecte ? "pas connecté" : "pas de sauvegarde récente"}`, "", "outil:" + o.id]);
+    let cot = null; const oc = S.OUTILS.find((o) => o.type === "cotisations");
+    if (oc) { const c = await dernieres(oc); if (c) { const def = window.TABLEAUX.cotisations, ch = def.choix(c); if (ch.length) { const r = def.calcul(c, ch[0].id); cot = { o: oc, t: r.tuiles }; } } }
+    const nbDocs = D.documents.length;
+    m.innerHTML = `<div class="entete"><div><h2>${esc(a.nom ? "Bonjour" : "Bienvenue")}</h2><p class="sub" style="margin:0">${new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · données de l'association chiffrées sur cet ordinateur</p></div></div>
+      <div class="kpis">
+        ${cot ? `<button class="kpi vert" data-go="outil:${cot.o.id}"><small>Adhérents à jour</small><b>${esc(cot.t[1][1])} / ${esc(cot.t[0][1])}</b><em>${esc(cot.t[2][1])} à relancer · ${esc(cot.t[3][1])}</em></button>` : ""}
+        <button class="kpi ${dg.items.some((x) => x.etat === "bad") ? "rouge" : "vert"}" data-go="conformite"><small>Conformité</small><b>${dg.items.filter((x) => x.etat === "bad").length} rouge(s)</b><em>${dg.items.filter((x) => x.etat === "warn" || x.etat === "neu").length} à vérifier · ${D.diagnostic.le ? "diagnostic du " + new Date(D.diagnostic.le).toLocaleDateString("fr-FR") : "diagnostic jamais fait"}</em></button>
+        <button class="kpi ${ctl.some((c) => c.e.etat === "bad") ? "rouge" : ctl.some((c) => c.e.etat === "warn") ? "orange" : ""}" data-go="securite"><small>Sécurité ERP</small><b>${ctl.length ? (ctl.filter((c) => c.e.etat === "ok").length + " / " + ctl.length) : "—"}</b><em>${ctl.length ? "contrôles à jour" : "registre à remplir"}</em></button>
+        <button class="kpi" data-go="documents"><small>Documents rangés</small><b>${nbDocs}</b><em>${ech.filter((e) => e.p === "documents" && e.j <= 30).length} échéance(s) sous 30 jours</em></button>
+        <button class="kpi" data-go="archives"><small>Outils sauvegardés</small><b>${S.OUTILS.filter((o) => o.derniere && o.derniere.ok).length} / ${S.OUTILS.length}</b><em>une copie chiffrée par jour</em></button>
+      </div>
+      <div class="grid2"><div class="card"><h3>À faire</h3><div class="todo">${todo.slice(0, 8).map(([c, t, b, p]) => `<div><span class="feu ${c}"></span><span>${esc(t)}${b ? `<br><span class="small muted">${esc(b)}</span>` : ""}</span><button class="btn sm" data-go="${esc(p)}">Ouvrir</button></div>`).join("") || '<p class="muted">Rien d\'urgent. Pensez à refaire le diagnostic de conformité chaque année.</p>'}</div></div>
+      <div class="card"><h3>Prochaines échéances</h3><div class="lignes">${ech.filter((e) => e.j >= -60).slice(0, 8).map((e) => `<div><span>${esc(e.t)}</span><span class="pill ${e.j < 0 ? "bad" : e.j <= 30 ? "warn" : "neu"}">${RG.dateFr(e.date)}</span></div>`).join("") || '<p class="muted">Ajoutez les dates d\'échéance de vos documents (assurance, contrats…) et le registre de sécurité.</p>'}</div></div></div>
+      <div class="card" style="margin-top:14px"><h3>Outils en ligne</h3>${S.OUTILS.length ? `<div class="lignes">${S.OUTILS.map((o) => `<div><span><b>${esc(o.nom)}</b> <span class="small muted">${esc(o.type_nom)}</span></span><span class="small">${etatOutil(o)}</span><span><button class="btn sm" data-go="outil:${o.id}">Tableau de bord</button> <button class="btn sm" data-admin="${o.id}">Espace admin</button></span></div>`).join("")}</div>`
+        : '<p class="muted">Aucun outil lié. <a href="#" data-go="reglages">Choisir les applications à lier</a>.</p>'}</div>`;
+    $$("[data-go]", m).forEach((b) => (b.onclick = (e) => { e.preventDefault(); aller(b.dataset.go); }));
+    $$("[data-admin]", m).forEach((b) => (b.onclick = () => K.ouvrirAdmin(b.dataset.admin).catch(erreur)));
+  };
+
+  // ---------------------------------------------------------------- Outils en ligne
   function etatOutil(o) {
     const d = o.derniere;
-    if (!o.connecte) return '<span class="etat-att">Non connecté</span>';
-    if (d && d.ok === false) return `<span class="etat-ko">Dernière sauvegarde échouée (${quand(d.echec_le)}) : ${esc(d.erreur)}</span>`;
-    if (!d) return '<span class="etat-att">Aucune sauvegarde</span>';
-    const jours = Math.floor((Date.now() - new Date(d.le)) / 864e5);
-    return `<span class="${jours > 2 ? "etat-att" : "etat-ok"}">Sauvegardé le ${quand(d.le)}</span> <span class="muted small">· ${d.lignes.toLocaleString("fr-FR")} ligne(s), ${d.tables} table(s)${d.notes ? ` · ${d.notes} table(s) non lue(s)` : ""}</span>`;
+    if (!o.connecte) return '<span class="pill warn">Non connecté</span>';
+    if (d && d.ok === false) return `<span class="pill bad" title="${esc(d.erreur)}">Échec le ${quand(d.echec_le)}</span>`;
+    if (!d) return '<span class="pill warn">Aucune sauvegarde</span>';
+    const j = Math.floor((Date.now() - new Date(d.le)) / 864e5);
+    return `<span class="pill ${j > 2 ? "warn" : "ok"}">Sauvegardé le ${quand(d.le)}</span>`;
   }
-  async function rOutils() {
-    OUTILS = await K.outils();
-    main.innerHTML = `<div class="toolbar"><div class="grow"><h2 style="font-size:18px">Vos outils</h2><p class="muted small">Une sauvegarde automatique par jour et par outil quand le Coffre est ouvert ; les 30 dernières sont gardées.</p></div>
-      <button class="btn primary" id="o-ajout">＋ Ajouter un outil</button></div>
-      ${OUTILS.map((o) => `<div class="card outil"><div><h3>${esc(o.nom)} <span class="badge b-gris">${esc(o.type_nom)}</span></h3>
-          <div class="small muted">${esc(o.site || o.url)}</div><div style="margin-top:6px">${etatOutil(o)}</div></div>
-        <div class="act"><button class="btn sm primary" data-sauver="${o.id}" ${o.connecte ? "" : "disabled"}>Sauvegarder maintenant</button>
-          <button class="btn sm" data-connecter="${o.id}">${o.connecte ? "Reconnecter" : "Se connecter"}</button>
-          <button class="btn sm" data-liste="${o.id}">Sauvegardes</button><button class="btn sm" data-renommer="${o.id}">Renommer</button><button class="btn sm danger" data-retirer="${o.id}">Retirer</button></div>
-        <div id="m-${o.id}" style="grid-column:1/-1"></div></div>`).join("") || '<div class="card empty"><p>Aucun outil pour l\'instant. Ajoutez le premier : il faut l\'adresse de son site et le compte de l\'administrateur.</p></div>'}`;
-    $("#o-ajout").onclick = ajouterOutil;
-    $$("[data-sauver]").forEach((b) => (b.onclick = async () => { const z = $("#m-" + b.dataset.sauver); b.disabled = true; msg(z, "Sauvegarde en cours…", true);
-      try { const d = await K.sauvegarder(b.dataset.sauver); await rOutils(); msg($("#m-" + b.dataset.sauver), `Sauvegarde faite : ${d.lignes.toLocaleString("fr-FR")} ligne(s).`, true); } catch (e) { await rOutils(); msg($("#m-" + b.dataset.sauver), e.message); } }));
-    $$("[data-connecter]").forEach((b) => (b.onclick = () => connecter(OUTILS.find((o) => o.id === b.dataset.connecter))));
-    $$("[data-liste]").forEach((b) => (b.onclick = () => listeSauvegardes(OUTILS.find((o) => o.id === b.dataset.liste))));
-    $$("[data-renommer]").forEach((b) => (b.onclick = () => {
-      const o = OUTILS.find((x) => x.id === b.dataset.renommer);
-      const f = feuille(`<h2 style="font-size:18px">Renommer</h2><input type="text" id="rn" value="${esc(o.nom)}" maxlength="60"><div id="rn-msg"></div><div class="toolbar" style="margin-top:12px"><button class="btn" data-fermer>Annuler</button><span class="grow"></span><button class="btn primary" id="rn-ok">Enregistrer</button></div>`);
-      $("#rn-ok", f.corps).onclick = async () => { try { await K.modifierOutil(o.id, { nom: $("#rn").value }); f.fermer(); rOutils(); } catch (e) { msg($("#rn-msg"), e.message); } };
-    }));
-    $$("[data-retirer]").forEach((b) => (b.onclick = async () => { const o = OUTILS.find((x) => x.id === b.dataset.retirer);
-      if (await demander(`Retirer « ${o.nom} » du Coffre ? Ses sauvegardes déjà faites restent dans le dossier (vous pourrez les supprimer à la main).`, "Retirer")) { await K.retirerOutil(o.id); rOutils(); } }));
+  const NOM_CHOIX = { aid: "Campagne", reservations: "Événement", ramadhan: "Saison", madrassa: "Année scolaire", cotisations: "Période" };
+  async function pageOutil(id) {
+    S.OUTILS = await K.outils(); const o = S.OUTILS.find((x) => x.id === id); if (!o) return aller("accueil");
+    const sel = S.SEL[id] || (S.SEL[id] = { fichier: null, choix: null, table: null });
+    const fichiers = await K.sauvegardes(o.id);
+    if (!sel.fichier || !fichiers.some((x) => x.fichier === sel.fichier)) sel.fichier = fichiers[0]?.fichier || null;
+    main.innerHTML = `<div class="entete"><div><h2>${esc(o.nom)}</h2><p class="sub" style="margin:0">${esc(o.type_nom)} · <a href="#" id="o-site">${esc(o.site || "adresse du site non renseignée")}</a> · ${etatOutil(o)}</p></div>
+      <div class="row"><button class="btn p" id="o-admin">Ouvrir l'espace admin</button><button class="btn" id="o-sauver" ${o.connecte ? "" : "disabled"}>Sauvegarder maintenant</button>
+      <button class="btn" id="o-exp" ${sel.fichier ? "" : "disabled"}>Exporter (Excel)</button><button class="btn" id="o-plus" title="Autres actions">…</button></div></div>
+      <div id="o-m"></div>
+      ${fichiers.length ? `<div class="row" style="margin-bottom:12px"><label class="small muted">Sauvegarde <select id="o-fichier" style="width:auto">${fichiers.map((x, i) => `<option value="${esc(x.fichier)}" ${x.fichier === sel.fichier ? "selected" : ""}>${dateFichier(x.fichier)}${i === 0 ? " (la plus récente)" : ""}</option>`).join("")}</select></label><span id="o-choix"></span></div><div id="o-corps"><p class="muted">Déchiffrement…</p></div>`
+        : `<div class="card"><p>${o.connecte ? "Aucune sauvegarde pour l'instant : cliquez « Sauvegarder maintenant »." : "Connectez le logiciel à cet outil pour qu'il en garde une copie chiffrée chaque jour et affiche son tableau de bord sans Internet."}</p>
+          ${o.connecte ? "" : '<button class="btn p" id="o-co">Se connecter</button>'}</div>`}`;
+    $("#o-admin").onclick = () => K.ouvrirAdmin(o.id).catch((e) => { erreur(e); if (!o.site) adresseSite(o); });
+    $("#o-site").onclick = (e) => { e.preventDefault(); adresseSite(o); };
+    $("#o-sauver").onclick = async () => { $("#o-sauver").disabled = true; msg($("#o-m"), "Sauvegarde en cours…", "info"); try { const d = await K.sauvegarder(o.id); S.SEL[id].fichier = null; await pageOutil(id); toast(`Sauvegarde faite : ${d.lignes.toLocaleString("fr-FR")} ligne(s)`); } catch (e) { await pageOutil(id); msg($("#o-m"), e.message); } };
+    $("#o-exp").onclick = async () => { try { const r = await K.exporter(o.id, sel.fichier, ["xlsx", "json", "sql"]); if (r) toast("Export enregistré"); } catch (e) { erreur(e); } };
+    $("#o-plus").onclick = () => menuOutil(o);
+    const co = $("#o-co"); if (co) co.onclick = () => connecter(o);
+    if (!sel.fichier) return;
+    $("#o-fichier").onchange = (e) => { sel.fichier = e.target.value; pageOutil(id); };
+    let C;
+    try { C = await K.lire(o.id, sel.fichier); } catch (e) { $("#o-corps").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+    const def = window.TABLEAUX[C.type], choix = def ? def.choix(C) : [];
+    if (choix.length && !choix.some((x) => x.id === sel.choix)) sel.choix = choix[0].id;
+    if (choix.length) { $("#o-choix").innerHTML = `<label class="small muted">${NOM_CHOIX[C.type] || "Choix"} <select id="o-ch" style="width:auto">${choix.map((x) => `<option value="${esc(x.id)}" ${x.id === sel.choix ? "selected" : ""}>${esc(x.l)}</option>`).join("")}</select></label>`;
+      $("#o-ch").onchange = (e) => { sel.choix = e.target.value; dessiner(); }; }
+    dessiner();
+    function dessiner() {
+      const r = def && sel.choix != null ? def.calcul(C, sel.choix) : { tuiles: [], tableaux: [] };
+      const tables = Object.keys(C.tables).filter((t) => C.tables[t].length); if (!sel.table || !tables.includes(sel.table)) sel.table = tables[0];
+      const barres = (r.barres || []).filter((b) => b.lignes.length);
+      $("#o-corps").innerHTML = `<p class="small muted">Données du ${quand(C.le)}, consultables sans Internet. Pour modifier, utilisez « Ouvrir l'espace admin ».</p>
+        <div class="kpis">${r.tuiles.map(([l, v, h, cls]) => `<div class="kpi ${{ rouge: "rouge", vert: "vert", orange: "orange" }[cls] || ""}"><small>${esc(l)}</small><b>${esc(v)}</b>${h ? `<em>${esc(h)}</em>` : ""}</div>`).join("")}</div>
+        ${barres.length ? `<div class="grid">${barres.map((b) => { const mx = Math.max(1, ...b.lignes.map((l) => Number(l[1]) || 0)); return `<div class="card"><h3>${esc(b.titre)}</h3><div class="barres">${b.lignes.slice(0, 16).map(([k, v, t]) => `<div><span>${esc(k)}</span><span class="piste"><span class="b" style="width:${Math.max(1, (Number(v) || 0) / mx * 100)}%;opacity:${v ? 1 : .2}"></span></span><span class="num" style="text-align:right">${esc(t)}</span></div>`).join("")}</div></div>`; }).join("")}</div>` : ""}
+        ${r.grille ? grilleHtml(r.grille, sel.choix) : ""}
+        ${r.tableaux.filter((t) => t.lignes.length).map((t, i) => `<div class="card" style="margin-top:14px"><div class="row"><h3 class="grow" style="margin:0">${esc(t.titre)} <span class="muted small">(${t.lignes.length})</span></h3><input type="search" data-rt="${i}" placeholder="Rechercher…" style="max-width:240px"></div>
+          <div class="tbl" style="max-height:440px;margin-top:8px"><table class="t"><thead><tr>${t.colonnes.map((c, j) => `<th class="${t.num.includes(j) ? "num" : ""}">${esc(c)}</th>`).join("")}</tr></thead><tbody data-tb="${i}"></tbody></table></div></div>`).join("")}
+        <details class="card" style="margin-top:14px"><summary><b>Toutes les données</b> <span class="muted small">(${tables.length} table(s))</span></summary>
+          <div class="row" style="margin-top:8px"><select id="d-table" style="width:auto">${tables.map((t) => `<option ${t === sel.table ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
+          <input type="search" id="d-rech" placeholder="Rechercher…" style="max-width:260px"><span id="d-info" class="small muted"></span></div>
+          <div class="tbl" style="max-height:480px;margin-top:8px"><table class="t" id="d-tab"></table></div></details>`;
+      const T = r.tableaux.filter((t) => t.lignes.length);
+      T.forEach((t, i) => { const tb = $(`[data-tb="${i}"]`), q = $(`[data-rt="${i}"]`);
+        const f = () => { const s = q.value.trim().toLowerCase(), l = s ? t.lignes.filter((x) => x.join(" ").toLowerCase().includes(s)) : t.lignes;
+          tb.innerHTML = l.slice(0, 500).map((x) => `<tr>${x.map((v, j) => `<td class="${t.num.includes(j) ? "num" : ""}">${esc(v)}</td>`).join("")}</tr>`).join(""); };
+        q.oninput = f; f(); });
+      const grilleDonnees = () => {
+        const l = C.tables[sel.table] || [], q = $("#d-rech").value.trim().toLowerCase(), f = q ? l.filter((x) => JSON.stringify(x).toLowerCase().includes(q)) : l;
+        const cols = [...new Set(f.slice(0, 200).flatMap((x) => Object.keys(x)))], aff = (v) => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+        $("#d-info").textContent = `${f.length} ligne(s)${f.length > 300 ? ", 300 affichées" : ""}`;
+        $("#d-tab").innerHTML = `<thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${f.slice(0, 300).map((x) => `<tr>${cols.map((c) => `<td>${esc(aff(x[c]).slice(0, 120))}</td>`).join("")}</tr>`).join("")}</tbody>`;
+      };
+      if (tables.length) { $("#d-table").onchange = (e) => { sel.table = e.target.value; grilleDonnees(); }; $("#d-rech").oninput = grilleDonnees; grilleDonnees(); }
+    }
   }
-  function ajouterOutil() {
-    const types = Object.entries(ETAT.types).map(([k, v]) => `<option value="${k}">${esc(v.nom)}</option>`).join("");
-    const f = feuille(`<h2 style="font-size:18px">Ajouter un outil</h2>
-      <label class="f">Outil</label><select id="a-type">${types}</select>
-      <label class="f">Nom dans le Coffre</label><input type="text" id="a-nom" maxlength="60" placeholder="ex. Madrassa, Aïd 2027…">
-      <label class="f">Adresse du site de l'outil</label><input type="text" id="a-site" placeholder="ex. https://aid-mastructure.pages.dev">
-      <details style="margin-top:10px"><summary class="small">Adresse non reconnue ? Indiquer le projet Supabase</summary>
-        <label class="f">Adresse du projet</label><input type="text" id="a-url" placeholder="https://xxxx.supabase.co">
-        <label class="f">Clé publiable</label><input type="text" id="a-cle" placeholder="sb_publishable_…"></details>
-      <div id="a-msg"></div><div class="toolbar" style="margin-top:12px"><button class="btn" data-fermer>Annuler</button><span class="grow"></span><button class="btn primary" id="a-ok">Continuer</button></div>`);
-    $("#a-type", f.corps).onchange = (e) => { if (!$("#a-nom").value) $("#a-nom").placeholder = ETAT.types[e.target.value].nom; };
-    $("#a-ok", f.corps).onclick = async () => {
-      $("#a-ok").disabled = true; msg($("#a-msg"), "Recherche du projet…", true);
-      try { const o = await K.ajouterOutil({ type: $("#a-type").value, nom: $("#a-nom").value || ETAT.types[$("#a-type").value].nom, site: $("#a-site").value, url: $("#a-url").value, cle: $("#a-cle").value });
-        f.fermer(); OUTILS = await K.outils(); connecter(OUTILS.find((x) => x.id === o.id)); } catch (e) { $("#a-ok").disabled = false; msg($("#a-msg"), e.message); }
-    };
+  function grilleHtml(g, periode) {
+    const ecoul = window.COTIS.moisEcoules(periode).map((m) => m.mois);
+    return `<div class="card" style="margin-top:14px"><h3>Grille mensuelle</h3><div class="tbl" style="max-height:520px"><table class="t"><thead><tr><th>Nom</th>${g.mois.map((m) => `<th class="num">${window.COTIS.nomMois(m.mois)}</th>`).join("")}<th class="num">Total</th><th>État</th></tr></thead><tbody>
+      ${g.lignes.map((l) => { const men = l.eng && l.eng.frequence === "mensuel" && l.eng.montant;
+        return `<tr><td>${esc(l.nom)}</td>${g.mois.map((m) => { const v = l.verses.filter((c) => c.mois === m.mois).reduce((s, c) => s + Number(c.montant), 0); return `<td class="${v ? "g-ok" : men && ecoul.includes(m.mois) ? "g-ko" : "g"}">${v ? Math.round(v) : ""}</td>`; }).join("")}<td class="num">${l.total ? eur(l.total) : ""}</td><td class="small">${esc(l.etat)}</td></tr>`; }).join("")}</tbody></table></div></div>`;
   }
-  function connecter(o) {
-    const f = feuille(`<h2 style="font-size:18px">Connexion à « ${esc(o.nom)} »</h2>
-      <p class="small muted">${esc(ETAT.types[o.type].aide)} Le mot de passe n'est <b>pas</b> gardé : le Coffre garde seulement une autorisation de lecture, chiffrée.</p>
+  function menuOutil(o) {
+    const f = feuille(`<h2>${esc(o.nom)}</h2><div class="todo" style="margin-top:12px">
+      <div><span class="feu neu"></span><span>Adresse du site (pour l'espace admin)</span><button class="btn sm" id="m-site">Modifier</button></div>
+      <div><span class="feu neu"></span><span>Connexion du logiciel (lecture pour les sauvegardes)</span><button class="btn sm" id="m-co">${o.connecte ? "Reconnecter" : "Se connecter"}</button></div>
+      <div><span class="feu neu"></span><span>Oublier la connexion de l'espace admin sur cet ordinateur</span><button class="btn sm" id="m-oubli">Oublier</button></div>
+      <div><span class="feu neu"></span><span>Renommer</span><button class="btn sm" id="m-nom">Renommer</button></div>
+      <div><span class="feu bad"></span><span>Retirer cet outil du logiciel (ses sauvegardes restent dans le dossier)</span><button class="btn sm d" id="m-ret">Retirer</button></div></div>
+      <div class="pied"><span class="grow"></span><button class="btn" data-fermer>Fermer</button></div>`);
+    $("#m-site", f.corps).onclick = () => { f.fermer(); adresseSite(o); };
+    $("#m-co", f.corps).onclick = () => { f.fermer(); connecter(o); };
+    $("#m-oubli", f.corps).onclick = async () => { await K.oublierConnexionAdmin(o.id); f.fermer(); toast("Connexion de l'espace admin oubliée sur cet ordinateur"); };
+    $("#m-nom", f.corps).onclick = () => { const g = feuille(`<h2>Renommer</h2><input type="text" id="rn" value="${esc(o.nom)}" maxlength="60"><div id="rn-m"></div><div class="pied"><button class="btn" data-fermer>Annuler</button><span class="grow"></span><button class="btn p" id="rn-ok">Enregistrer</button></div>`);
+      $("#rn-ok", g.corps).onclick = async () => { try { await K.modifierOutil(o.id, { nom: $("#rn").value }); g.fermer(); S.OUTILS = await K.outils(); aller("outil:" + o.id); } catch (e) { msg($("#rn-m"), e.message); } }; };
+    $("#m-ret", f.corps).onclick = async () => { f.fermer(); if (await demander(`Retirer « ${o.nom} » ? Ses sauvegardes déjà faites restent dans le dossier.`, "Retirer")) { await K.retirerOutil(o.id); S.OUTILS = await K.outils(); aller("accueil"); } };
+  }
+  function adresseSite(o) {
+    const f = feuille(`<h2>Adresse du site de « ${esc(o.nom)} »</h2><p class="small muted">L'adresse où les responsables se connectent (ex. https://cotisations-mastructure.pages.dev). L'espace admin s'ouvre dans une fenêtre du logiciel ; vous vous y connectez une fois, la connexion est gardée sur cet ordinateur.</p>
+      <input type="text" id="as" value="${esc(o.site)}" placeholder="https://…"><div id="as-m"></div><div class="pied"><button class="btn" data-fermer>Annuler</button><span class="grow"></span><button class="btn p" id="as-ok">Enregistrer</button></div>`);
+    $("#as-ok", f.corps).onclick = async () => { try { await K.modifierOutil(o.id, { site: $("#as").value }); f.fermer(); S.OUTILS = await K.outils(); aller("outil:" + o.id); } catch (e) { msg($("#as-m"), e.message); } };
+  }
+  function connecter(o, apres) {
+    const f = feuille(`<h2>Connexion à « ${esc(o.nom)} »</h2>
+      <p class="small muted">${esc((S.ETAT.types[o.type] || {}).aide || "")} Le mot de passe n'est <b>pas</b> gardé : le logiciel garde seulement une autorisation de lecture, chiffrée, pour les sauvegardes.</p>
       <form id="c-form"><label class="f">Identifiant</label><input type="text" id="c-id" autocomplete="off">
       <label class="f">Mot de passe</label><input type="password" id="c-mdp" autocomplete="off">
       <div id="c-code-z" hidden><label class="f">Code de l'application d'authentification (6 chiffres)</label><input type="text" id="c-code" inputmode="numeric" maxlength="7" autocomplete="one-time-code"></div>
-      <div id="c-msg"></div><div class="toolbar" style="margin-top:12px"><button class="btn" type="button" data-fermer>Annuler</button><span class="grow"></span><button class="btn primary" id="c-ok">Se connecter</button></div></form>`);
+      <div id="c-msg"></div><div class="pied"><button class="btn" type="button" data-fermer>Plus tard</button><span class="grow"></span><button class="btn p" id="c-ok">Se connecter</button></div></form>`);
     let attenteCode = false;
     $("#c-form", f.corps).onsubmit = async (e) => {
-      e.preventDefault(); const b = $("#c-ok"); b.disabled = true; msg($("#c-msg"), "Connexion…", true);
+      e.preventDefault(); const b = $("#c-ok"); b.disabled = true; msg($("#c-msg"), "Connexion…", "info");
       try {
-        if (attenteCode) { await K.validerCode(o.id, $("#c-code").value); }
+        if (attenteCode) await K.validerCode(o.id, $("#c-code").value);
         else { const r = await K.connecter(o.id, $("#c-id").value, $("#c-mdp").value); $("#c-mdp").value = "";
-          if (r.code) { attenteCode = true; $("#c-code-z").hidden = false; $("#c-code").focus(); b.disabled = false; b.textContent = "Valider le code"; msg($("#c-msg"), "Saisissez le code affiché par l'application d'authentification.", true); return; } }
-        msg($("#c-msg"), "Connecté. Première sauvegarde…", true);
-        try { await K.sauvegarder(o.id); } catch (x) { /* affichée dans la liste */ }
-        f.fermer(); afficher("outils");
+          if (r && r.code) { attenteCode = true; $("#c-code-z").hidden = false; $("#c-code").focus(); b.disabled = false; b.textContent = "Valider le code"; msg($("#c-msg"), "Saisissez le code affiché par l'application d'authentification.", "info"); return; } }
+        msg($("#c-msg"), "Connecté. Première sauvegarde…", "info");
+        try { await K.sauvegarder(o.id); } catch (x) { /* affichée sur la page */ }
+        f.fermer(); S.OUTILS = await K.outils(); if (apres) apres(); else aller("outil:" + o.id);
       } catch (x) { b.disabled = false; msg($("#c-msg"), x.message); }
     };
   }
-  async function listeSauvegardes(o) {
-    const l = await K.sauvegardes(o.id);
-    const f = feuille(`<h2 style="font-size:18px">Sauvegardes de « ${esc(o.nom)} »</h2>
-      <p class="small muted">Exporter crée des fichiers <b>en clair</b> (Excel, JSON, et le fichier de restauration pour une nouvelle installation) dans le dossier de votre choix.</p>
-      ${l.length ? `<table class="t"><tbody>${l.map((x) => `<tr><td>${dateFichier(x.fichier)}</td><td class="small muted">${taille(x.taille)}</td>
-        <td style="text-align:right"><button class="btn sm" data-voir="${esc(x.fichier)}">Tableau de bord</button> <button class="btn sm" data-exp="${esc(x.fichier)}">Exporter</button></td></tr>`).join("")}</tbody></table>` : '<p class="muted">Aucune sauvegarde.</p>'}
-      <div id="l-msg"></div><div class="toolbar" style="margin-top:12px"><span class="grow"></span><button class="btn" data-fermer>Fermer</button></div>`);
-    $$("[data-voir]", f.corps).forEach((b) => (b.onclick = () => { f.fermer(); SEL = { outil: o.id, fichier: b.dataset.voir, choix: null, table: null }; DONNEES = null; afficher("tableau"); }));
-    $$("[data-exp]", f.corps).forEach((b) => (b.onclick = async () => { try { const r = await K.exporter(o.id, b.dataset.exp, ["xlsx", "json", "sql"]); if (r) msg($("#l-msg"), "Export enregistré : " + r.dossier, true); } catch (e) { msg($("#l-msg"), e.message); } }));
-  }
 
-  // ---------------------------------------------------------------- Tableau de bord
-  async function rTableau() {
-    OUTILS = await K.outils();
-    const avec = OUTILS.filter((o) => o.derniere && o.derniere.fichier);
-    if (!avec.length) { main.innerHTML = `<div class="card empty"><p>Aucune sauvegarde pour l'instant.</p><button class="btn primary" id="t-go">Ajouter un outil</button></div>`; $("#t-go").onclick = () => afficher("outils"); return; }
-    if (!SEL.outil || !OUTILS.some((o) => o.id === SEL.outil)) SEL = { outil: avec[0].id, fichier: null, choix: null, table: null };
-    const o = OUTILS.find((x) => x.id === SEL.outil);
-    const fichiers = await K.sauvegardes(o.id);
-    if (!SEL.fichier || !fichiers.some((x) => x.fichier === SEL.fichier)) { SEL.fichier = fichiers[0]?.fichier || null; DONNEES = null; }
-    main.innerHTML = `<div class="card choix-tb"><div><label class="f">Outil</label><select id="t-outil">${OUTILS.map((x) => `<option value="${x.id}" ${x.id === o.id ? "selected" : ""}>${esc(x.nom)} (${esc(x.type_nom)})</option>`).join("")}</select></div>
-      <div><label class="f">Sauvegarde</label><select id="t-fichier">${fichiers.map((x, i) => `<option value="${esc(x.fichier)}" ${x.fichier === SEL.fichier ? "selected" : ""}>${dateFichier(x.fichier)}${i === 0 ? " (la plus récente)" : ""}</option>`).join("") || "<option>aucune</option>"}</select></div>
-      <div id="t-choix-z"></div></div><div id="t-corps"><p class="muted" style="margin-top:12px">Déchiffrement…</p></div>`;
-    $("#t-outil").onchange = (e) => { SEL = { outil: e.target.value, fichier: null, choix: null, table: null }; DONNEES = null; rTableau(); };
-    $("#t-fichier").onchange = (e) => { SEL.fichier = e.target.value; DONNEES = null; rTableau(); };
-    if (!SEL.fichier) { $("#t-corps").innerHTML = '<p class="muted">Aucune sauvegarde.</p>'; return; }
-    try { if (!DONNEES || DONNEES._cle !== o.id + SEL.fichier) { DONNEES = await K.lire(o.id, SEL.fichier); DONNEES._cle = o.id + SEL.fichier; } }
-    catch (e) { $("#t-corps").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
-    const def = window.TABLEAUX[DONNEES.type];
-    const choix = def ? def.choix(DONNEES) : [];
-    if (choix.length && !choix.some((x) => x.id === SEL.choix)) SEL.choix = choix[0].id;
-    if (choix.length) {
-      $("#t-choix-z").innerHTML = `<label class="f">${{ aid: "Campagne", reservations: "Événement", ramadhan: "Saison", madrassa: "Année scolaire" }[DONNEES.type] || "Choix"}</label><select id="t-choix">${choix.map((x) => `<option value="${esc(x.id)}" ${x.id === SEL.choix ? "selected" : ""}>${esc(x.l)}</option>`).join("")}</select>`;
-      $("#t-choix").onchange = (e) => { SEL.choix = e.target.value; dessiner(); };
-    }
-    dessiner();
-    function dessiner() {
-      const r = def && SEL.choix != null ? def.calcul(DONNEES, SEL.choix) : { tuiles: [], tableaux: [] };
-      const notes = Object.entries(DONNEES.notes || {});
-      const tables = Object.keys(DONNEES.tables).filter((t) => DONNEES.tables[t].length);
-      if (!SEL.table || !tables.includes(SEL.table)) SEL.table = tables[0];
-      $("#t-corps").innerHTML = `<p class="small muted" style="margin:10px 0">Sauvegarde du ${quand(DONNEES.le)} — données figées à ce moment, consultables sans Internet.</p>
-        ${r.tuiles.length ? `<div class="tuiles">${r.tuiles.map(([l, v, hh, cls]) => `<div class="tuile ${cls || ""}"><div class="tu-l">${esc(l)}</div><div class="tu-v">${esc(v)}</div>${hh ? `<div class="tu-h">${esc(hh)}</div>` : ""}</div>`).join("")}</div>` : '<p class="muted">Rien à afficher pour ce choix.</p>'}
-        ${r.tableaux.filter((t) => t.lignes.length).map((t) => `<div class="card" style="margin-top:12px"><h3 style="font-size:16px;margin-bottom:8px">${esc(t.titre)} <span class="muted small">(${t.lignes.length})</span></h3>
-          <div class="tbl-wrap" style="max-height:420px;overflow:auto"><table class="t"><thead><tr>${t.colonnes.map((c, i) => `<th class="${t.num.includes(i) ? "num" : ""}">${esc(c)}</th>`).join("")}</tr></thead>
-          <tbody>${t.lignes.slice(0, 500).map((l) => `<tr>${l.map((v, i) => `<td class="${t.num.includes(i) ? "num" : ""}">${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`).join("")}
-        <details class="card" style="margin-top:12px"><summary><b>Toutes les données</b> <span class="muted small">(${tables.length} table(s)${notes.length ? `, ${notes.length} non lue(s)` : ""})</span></summary>
-          <div class="toolbar" style="margin-top:8px"><select id="d-table">${tables.map((t) => `<option ${t === SEL.table ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
-          <input type="search" id="d-rech" placeholder="Rechercher…" style="max-width:260px"><span id="d-info" class="small muted"></span></div>
-          <div class="tbl-wrap" style="max-height:480px;overflow:auto"><table class="t donnees" id="d-tab"></table></div>
-          ${notes.length ? `<p class="small muted">Non lues : ${notes.map(([t, n]) => esc(t) + " (" + esc(n) + ")").join(", ")}.</p>` : ""}</details>`;
-      const grille = () => {
-        const l = DONNEES.tables[SEL.table] || [], q = $("#d-rech").value.trim().toLowerCase();
-        const f = q ? l.filter((x) => JSON.stringify(x).toLowerCase().includes(q)) : l;
-        const cols = [...new Set(f.slice(0, 200).flatMap((x) => Object.keys(x)))];
-        const aff = (v) => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
-        $("#d-info").textContent = `${f.length} ligne(s)${f.length > 300 ? ", 300 affichées" : ""}`;
-        $("#d-tab").innerHTML = `<thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${f.slice(0, 300).map((x) => `<tr>${cols.map((c) => `<td title="${esc(aff(x[c]))}">${esc(aff(x[c]))}</td>`).join("")}</tr>`).join("")}</tbody>`;
-      };
-      if (tables.length) { $("#d-table").onchange = (e) => { SEL.table = e.target.value; grille(); }; $("#d-rech").oninput = grille; grille(); }
-    }
-  }
+  // ---------------------------------------------------------------- Sauvegardes et archives
+  PAGES.archives = async (m) => {
+    S.OUTILS = await K.outils(); const copies = await K.copiesLogiciel();
+    const listes = await Promise.all(S.OUTILS.map(async (o) => ({ o, l: await K.sauvegardes(o.id) })));
+    m.innerHTML = `<div class="entete"><div><h2>Sauvegardes et archives</h2><p class="sub" style="margin:0">Sauvegardes chiffrées automatiques, et archive en clair lisible sans le logiciel</p></div><button class="btn" id="ar-dos">Ouvrir le dossier du Coffre</button></div>
+      <div class="grid2"><div class="card"><h3>Exporter une archive (en clair)</h3><p class="small muted">Un dossier rangé comme vos documents (01 Gouvernance, 03 Trésorerie, 05 Bâtiment…), avec les registres en CSV, un sommaire à ouvrir dans un navigateur et l'empreinte de chaque fichier. Lisible sans ce logiciel.</p>
+        <div class="todo">${Object.entries(S.ETAT.profils).map(([k, l]) => `<div><span class="feu neu"></span><span>${esc(l)}</span><button class="btn sm" data-arch="${k}">Exporter</button></div>`).join("")}</div>
+        <label class="check"><input type="checkbox" id="ar-res"> Inclure les documents à accès restreint (pièces d'identité, signatures)</label></div>
+      <div class="card"><h3>Copie de secours hors de cet ordinateur</h3><p class="small">Le dossier du Coffre ci-dessous contient tout, <b>chiffré</b>. Copiez-le régulièrement sur une clé USB ou un disque externe rangé ailleurs : il reste illisible sans le mot de passe maître.</p>
+        <p><code>${esc(S.ETAT.racine)}</code></p><p class="small muted">Données du logiciel : ${copies.length} copie(s) quotidienne(s) gardée(s) (30 au plus)${copies[0] ? ", la dernière du " + dateFichier(copies[0]) : ""}.</p></div></div>
+      <h3 style="margin-top:20px">Sauvegardes des outils en ligne</h3>
+      ${listes.map(({ o, l }) => `<div class="card" style="margin-top:10px"><div class="row"><b class="grow">${esc(o.nom)}</b>${etatOutil(o)}</div>
+        ${l.length ? `<div class="tbl" style="max-height:220px;margin-top:8px"><table class="t"><tbody>${l.map((x) => `<tr><td>${dateFichier(x.fichier)}</td><td class="small muted">${taille(x.taille)}</td><td class="num"><button class="btn sm" data-voir="${o.id}|${esc(x.fichier)}">Tableau de bord</button> <button class="btn sm" data-exp="${o.id}|${esc(x.fichier)}">Exporter</button></td></tr>`).join("")}</tbody></table></div>` : '<p class="muted small">Aucune sauvegarde.</p>'}</div>`).join("") || '<p class="muted">Aucun outil lié.</p>'}`;
+    $("#ar-dos").onclick = () => K.ouvrirDossier();
+    $$("[data-arch]", m).forEach((b) => (b.onclick = async () => { b.disabled = true; try { const r = await K.archive(b.dataset.arch, $("#ar-res").checked); if (r) toast(`Archive créée : ${r.fichiers} fichier(s)`); } catch (e) { erreur(e); } finally { b.disabled = false; } }));
+    $$("[data-voir]", m).forEach((b) => (b.onclick = () => { const [id, f] = b.dataset.voir.split("|"); S.SEL[id] = { fichier: f, choix: null, table: null }; aller("outil:" + id); }));
+    $$("[data-exp]", m).forEach((b) => (b.onclick = async () => { const [id, f] = b.dataset.exp.split("|"); try { const r = await K.exporter(id, f, ["xlsx", "json", "sql"]); if (r) toast("Export enregistré"); } catch (e) { erreur(e); } }));
+  };
 
   // ---------------------------------------------------------------- Réglages
-  function rReglages() {
-    main.innerHTML = `<div class="card"><h2 style="font-size:18px">Emplacement du Coffre</h2><p><code>${esc(ETAT.racine)}</code></p>
-      <p class="small muted">Un dossier par outil, une sauvegarde par fichier <code>.coffre</code> (chiffrée). Pour une copie de secours, copiez ce dossier entier
-      sur une clé USB ou un disque externe : il reste illisible sans le mot de passe maître.</p><button class="btn" id="r-dossier">Ouvrir le dossier</button></div>
-      <div class="card" style="margin-top:12px"><h2 style="font-size:18px">Changer le mot de passe maître</h2>
-      <label class="f">Mot de passe actuel</label><input type="password" id="r-a" autocomplete="off">
-      <label class="f">Nouveau (10 caractères minimum)</label><input type="password" id="r-n1" autocomplete="off"><label class="f">Retapez-le</label><input type="password" id="r-n2" autocomplete="off">
-      <p class="small muted">Toutes les sauvegardes sont rechiffrées : cela peut prendre une minute. Les copies faites avant (clé USB) gardent l'ancien mot de passe.</p>
-      <div id="r-msg"></div><button class="btn primary" id="r-ok">Changer</button></div>
-      <p class="small muted" style="margin-top:12px">Coffre ${esc(ETAT.version)} · logiciel libre (AGPL v3) · aucune donnée n'est envoyée ailleurs que vers les sites de vos outils.</p>`;
-    $("#r-dossier").onclick = () => K.ouvrirDossier();
+  const APPS = [["cotisations", "Cotisations", "Adhérents, versements, relances"], ["madrassa", "Madrassa", "Élèves, familles, paiements, notes"], ["ramadhan", "Ramadhan", "Iftar, colis, chèques viande"],
+    ["reservations", "Réservations", "Listes d'inscrits, pointage le jour J"], ["aid", "Aïd", "Réservations, pesée, encaissements"]];
+  PAGES.reglages = async (m) => {
+    const a = S.D.asso, maj = S.ETAT.maj || {};
+    S.OUTILS = await K.outils();
+    m.innerHTML = `<h2>Réglages</h2><p class="sub">Fiche de l'association, applications liées, mises à jour, sécurité</p>
+      <div class="card"><h3>Votre association</h3><p class="small muted">Ces informations remplissent les actes, les reçus, les affiches et les archives.</p>
+        <div class="f3"><div><label class="f">Nom</label><input type="text" id="a-nom" value="${esc(a.nom)}"></div><div><label class="f">Sigle</label><input type="text" id="a-sigle" value="${esc(a.sigle)}"></div>
+        <div><label class="f">Régime</label><select id="a-regime"><option value="1905">Association cultuelle (loi 1905)</option><option value="1901" ${a.regime === "1901" ? "selected" : ""}>Association loi 1901</option><option value="mixte" ${a.regime === "mixte" ? "selected" : ""}>Deux associations (1905 + 1901)</option></select></div>
+        <div><label class="f">N° RNA</label><input type="text" id="a-rna" value="${esc(a.rna)}" placeholder="W…"></div><div><label class="f">SIRET</label><input type="text" id="a-siret" value="${esc(a.siret)}"></div>
+        <div><label class="f">Exercice comptable</label><select id="a-ex"><option value="civil">Année civile</option><option value="scolaire" ${a.exercice === "scolaire" ? "selected" : ""}>Septembre → août</option></select></div></div>
+        <div class="f3"><div style="grid-column:span 2"><label class="f">Adresse</label><input type="text" id="a-adr" value="${esc(a.adresse)}"></div><div><label class="f">Code postal</label><input type="text" id="a-cp" value="${esc(a.code_postal)}"></div>
+        <div><label class="f">Ville</label><input type="text" id="a-ville" value="${esc(a.ville)}"></div><div><label class="f">E-mail</label><input type="email" id="a-mail" value="${esc(a.email)}"></div><div><label class="f">Téléphone</label><input type="tel" id="a-tel" value="${esc(a.tel)}"></div>
+        <div><label class="f">Président(e)</label><input type="text" id="a-pres" value="${esc(a.president)}"></div><div><label class="f">Trésorier(e)</label><input type="text" id="a-tres" value="${esc(a.tresorier)}"></div><div><label class="f">Secrétaire</label><input type="text" id="a-sec" value="${esc(a.secretaire)}"></div>
+        <div><label class="f">Signataire des reçus fiscaux</label><input type="text" id="a-sig" value="${esc(a.signataire_recus)}" placeholder="ex. Le trésorier, …"></div>
+        <div><label class="f">Couleur</label><input type="color" id="a-coul" value="${esc(a.couleur || "#0b3b36")}" style="height:38px;width:100%"></div>
+        <div><label class="f">Logo (PNG ou JPG)</label><input type="file" id="a-logo" accept="image/png,image/jpeg"></div></div>
+        <div id="a-m"></div><div class="pied">${a.logo ? '<img src="' + a.logo + '" style="height:40px" alt=""><button class="btn sm" id="a-sansLogo">Retirer le logo</button>' : ""}<span class="grow"></span><button class="btn p" id="a-ok">Enregistrer</button></div></div>
+
+      <div class="card" style="margin-top:14px"><h3>Applications liées</h3><p class="small muted">Choisissez les outils en ligne que votre association utilise. Chacun apparaît dans le menu avec son tableau de bord, une sauvegarde chiffrée par jour et un accès direct à son espace admin.</p>
+        <div class="app-choix">${APPS.map(([k, n, d]) => { const l = S.OUTILS.filter((o) => o.type === k);
+          return `<div class="card"><div class="row"><b class="grow">${n}</b>${l.length ? '<span class="pill ok">Liée</span>' : '<span class="pill neu">Non liée</span>'}</div><span class="small muted">${d}</span>
+            ${l.map((o) => `<div class="small">${esc(o.nom)} · ${etatOutil(o)}</div>`).join("")}<div class="row"><button class="btn sm ${l.length ? "" : "p"}" data-lier="${k}">${l.length ? "Lier une autre instance" : "Lier"}</button>${l.map((o) => `<button class="btn sm" data-go="outil:${o.id}">Ouvrir ${l.length > 1 ? esc(o.nom) : ""}</button>`).join("")}</div></div>`; }).join("")}</div></div>
+
+      <div class="grid2" style="margin-top:14px"><div class="card"><h3>Mises à jour du logiciel</h3><p>Version installée : <b>${esc(S.ETAT.version)}</b></p>
+        <p class="small">${esc(maj.message || "Le logiciel vérifie les nouvelles versions à l'ouverture puis toutes les 6 heures.")}${maj.progression && maj.statut === "telechargement" ? " (" + maj.progression + " %)" : ""}</p>
+        <p class="small muted">Les nouvelles versions s'installent sans réinstaller ni toucher à vos données (Windows : à la fermeture du logiciel). Sur Mac, le logiciel vous prévient et ouvre la page de téléchargement.</p>
+        <div class="row"><button class="btn" id="mj-v">Vérifier maintenant</button>${["prete", "a_telecharger"].includes(maj.statut) ? `<button class="btn a" id="mj-i">${maj.statut === "prete" ? "Redémarrer et installer" : "Télécharger la nouvelle version"}</button>` : ""}</div></div>
+      <div class="card"><h3>Mot de passe maître</h3><label class="f">Mot de passe actuel</label><input type="password" id="r-a" autocomplete="off">
+        <div class="f2"><div><label class="f">Nouveau (10 caractères min.)</label><input type="password" id="r-n1" autocomplete="off"></div><div><label class="f">Retapez-le</label><input type="password" id="r-n2" autocomplete="off"></div></div>
+        <p class="small muted">Tout est rechiffré (documents, sauvegardes) : cela peut prendre une minute. Les copies déjà faites sur clé USB gardent l'ancien mot de passe.</p><div id="r-msg"></div><button class="btn p" id="r-ok">Changer</button></div></div>
+      <p class="small muted" style="margin-top:14px">Dossier : <code>${esc(S.ETAT.racine)}</code> · logiciel libre (AGPL v3) · aucune donnée n'est envoyée ailleurs que vers les sites de vos outils et la page des mises à jour.</p>`;
+    let logo = a.logo || "";
+    $("#a-logo").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { logo = await reduire(f); toast("Logo prêt : cliquez Enregistrer"); } catch (x) { erreur(x); } };
+    const sl = $("#a-sansLogo"); if (sl) sl.onclick = () => { logo = ""; toast("Logo retiré : cliquez Enregistrer"); };
+    $("#a-ok").onclick = async () => {
+      const v = (id) => $(id).value.trim();
+      if (!v("#a-nom")) return msg($("#a-m"), "Le nom est obligatoire.");
+      try {
+        await enregistrer("asso", { ...a, nom: v("#a-nom"), sigle: v("#a-sigle"), regime: v("#a-regime"), rna: v("#a-rna"), siret: v("#a-siret"), exercice: v("#a-ex"), adresse: v("#a-adr"), code_postal: v("#a-cp"), ville: v("#a-ville"),
+          email: v("#a-mail"), tel: v("#a-tel"), president: v("#a-pres"), tresorier: v("#a-tres"), secretaire: v("#a-sec"), signataire_recus: v("#a-sig"), couleur: v("#a-coul"), logo }, "Fiche de l'association modifiée");
+      } catch (e) { return msg($("#a-m"), e.message); }
+      document.documentElement.style.setProperty("--c", S.D.asso.couleur || "#0b3b36"); document.title = S.D.asso.nom + " · Coffre"; toast("Enregistré"); aller("reglages");
+    };
+    $$("[data-lier]", m).forEach((b) => (b.onclick = () => lier(b.dataset.lier)));
+    $$("[data-go]", m).forEach((b) => (b.onclick = () => aller(b.dataset.go)));
+    $("#mj-v").onclick = async () => { $("#mj-v").disabled = true; try { S.ETAT.maj = await K.majVerifier(); } catch (e) { erreur(e); } aller("reglages"); };
+    const mi = $("#mj-i"); if (mi) mi.onclick = () => K.majInstaller();
     $("#r-ok").onclick = async () => {
       if ($("#r-n1").value !== $("#r-n2").value) return msg($("#r-msg"), "Les deux nouveaux mots de passe sont différents.");
-      $("#r-ok").disabled = true; msg($("#r-msg"), "Rechiffrement…", true);
+      $("#r-ok").disabled = true; msg($("#r-msg"), "Rechiffrement…", "info");
       try { await K.changerMdp($("#r-a").value, $("#r-n1").value); msg($("#r-msg"), "Mot de passe maître changé. Notez-le sur papier.", true); $$("#r-a, #r-n1, #r-n2").forEach((e) => (e.value = "")); }
       catch (e) { msg($("#r-msg"), e.message); } finally { $("#r-ok").disabled = false; }
     };
+  };
+  function reduire(f) { // logo réduit à 256 px, en PNG (data:)
+    return new Promise((ok, ko) => { const img = new Image(), url = URL.createObjectURL(f);
+      img.onload = () => { const k = Math.min(1, 256 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL("image/png")); };
+      img.onerror = () => ko(new Error("Image illisible.")); img.src = url; });
+  }
+  function lier(type) {
+    const nom = APPS.find((x) => x[0] === type)[1];
+    const f = feuille(`<h2>Lier ${esc(nom)}</h2>
+      <label class="f">Nom dans le logiciel</label><input type="text" id="l-nom" maxlength="60" value="${esc(S.OUTILS.some((o) => o.type === type) ? "" : nom)}" placeholder="ex. ${esc(nom)}">
+      <label class="f">Adresse du site de l'outil</label><input type="text" id="l-site" placeholder="ex. https://${type}-mastructure.pages.dev">
+      <details style="margin-top:10px"><summary class="small">Adresse non reconnue ? Indiquer le projet Supabase</summary>
+        <label class="f">Adresse du projet</label><input type="text" id="l-url" placeholder="https://xxxx.supabase.co">
+        <label class="f">Clé publiable</label><input type="text" id="l-cle" placeholder="sb_publishable_…"></details>
+      <div id="l-m"></div><div class="pied"><button class="btn" data-fermer>Annuler</button><span class="grow"></span><button class="btn p" id="l-ok">Continuer</button></div>`);
+    $("#l-ok", f.corps).onclick = async () => {
+      $("#l-ok").disabled = true; msg($("#l-m"), "Recherche du projet…", "info");
+      try { const o = await K.ajouterOutil({ type, nom: $("#l-nom").value || nom, site: $("#l-site").value, url: $("#l-url").value, cle: $("#l-cle").value });
+        f.fermer(); S.OUTILS = await K.outils(); connecter(S.OUTILS.find((x) => x.id === o.id)); } catch (e) { $("#l-ok").disabled = false; msg($("#l-m"), e.message); }
+    };
   }
 
-  try { await demarrer(); } catch (e) { main.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  window.addEventListener("DOMContentLoaded", () => demarrer().catch((e) => { document.body.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }));
 })();

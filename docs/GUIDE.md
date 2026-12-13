@@ -1,118 +1,129 @@
-# Coffre : guide d'installation et d'utilisation
+# Coffre : guide d'installation et d'utilisation (version 2)
 
 > **Mis à disposition gratuitement et sans contrepartie.** Si le Coffre vous rend service, vous pouvez, si vous le souhaitez,
 > faire un don : il est versé directement à une mosquée, sans intermédiaire : https://www.helloasso.com/associations/association-cultuelle-musulmane-vendomoise/formulaires/8
 
-Le Coffre garde, **sur un ordinateur de votre association**, une copie **chiffrée** des données de vos outils libres
-(Madrassa, Ramadhan, Réservations, Aïd). Si un site tombe en panne, si le projet Supabase est perdu ou suspendu, ou simplement
-sans Internet, vous retrouvez vos données et vos tableaux de bord. Durée : **15 minutes**.
+Le Coffre est le **logiciel de gestion de votre association**, installé sur **un ordinateur de l'association**. Il garde, **chiffrés** :
+vos documents, votre registre de sécurité, vos reçus fiscaux, et une copie quotidienne de vos outils en ligne (Cotisations, Madrassa,
+Ramadhan, Réservations, Aïd) avec leurs tableaux de bord, **même sans Internet**. Mise en route : **20 minutes**.
 
-## En bref : ce que vous allez faire
+## En bref
 
-1. **Installer** le Coffre sur l'ordinateur qui reste à l'association (Windows ou Mac).
-2. **Créer le Coffre** avec un **mot de passe maître**, et **le noter sur papier** (à ranger en lieu sûr).
-3. **Ajouter chaque outil** : l'adresse de son site, puis la connexion avec le compte **administrateur** (et le code de double authentification pour Madrassa).
-4. **Laisser faire** : une sauvegarde par jour et par outil, tant que le Coffre est ouvert ; **Sauvegarder maintenant** à tout moment.
-5. **Consulter** les tableaux de bord, même sans Internet ; **exporter** en Excel si besoin.
-6. **Copier** de temps en temps le dossier du Coffre sur une clé USB ou un disque externe.
-7. En cas de perte d'un outil : **réinstaller** l'outil, puis **restaurer** ses données avec le fichier `restauration.sql`.
+1. **Installer** le Coffre (Windows ou Mac).
+2. **Créer le Coffre** avec un **mot de passe maître**, et **le noter sur papier**.
+3. **Remplir la fiche de l'association** (Réglages) : nom, régime, adresse, RNA, bureau, logo, couleur.
+4. **Lier vos applications** (Réglages → Applications liées) : seulement celles que vous utilisez.
+5. **Ranger vos documents**, faire le **diagnostic de conformité**, remplir le **registre de sécurité**.
+6. **Copier** de temps en temps le dossier du Coffre sur une clé USB rangée ailleurs.
 
 ## 1. Installer
 
-Téléchargez le fichier correspondant à votre ordinateur sur la page **Releases** du dépôt :
+Page **Releases** du dépôt :
 
-- **Windows** : `Coffre-installation-1.0.0.exe`. Double-cliquez. Le logiciel n'est pas signé (la signature coûte plusieurs centaines d'euros par an) :
-  Windows affiche « Windows a protégé votre ordinateur ». Cliquez **Informations complémentaires**, puis **Exécuter quand même**.
-- **Mac** : `Coffre-1.0.0-arm64.dmg` (Mac M1, M2, M3…) ou `Coffre-1.0.0-x64.dmg` (Mac Intel). Ouvrez-le, glissez **Coffre** dans **Applications**.
-  Au premier lancement, macOS refuse d'ouvrir une application non signée : allez dans **Réglages Système → Confidentialité et sécurité**,
-  en bas : **Ouvrir quand même**. (Sur certaines versions : clic droit sur l'application → **Ouvrir**.)
+- **Windows** : `Coffre-installation-2.x.x.exe`. Le logiciel n'est pas signé : Windows affiche « Windows a protégé votre ordinateur ».
+  Cliquez **Informations complémentaires**, puis **Exécuter quand même**.
+- **Mac** : `Coffre-2.x.x-arm64.dmg` (Mac M1, M2, M3…) ou `Coffre-2.x.x-x64.dmg` (Mac Intel). Glissez **Coffre** dans **Applications**.
+  Au premier lancement : **Réglages Système → Confidentialité et sécurité** → **Ouvrir quand même**.
 
-## 2. Créer le Coffre
+**Vous aviez la version 1 ?** Installez la version 2 par-dessus : vos sauvegardes et vos outils sont repris tels quels.
 
-Au premier lancement :
+## 2. Mises à jour (sans réinstaller)
 
-- **Emplacement** : par défaut le dossier `Documents/Coffre`. Vous pouvez en choisir un autre (par exemple un dossier synchronisé).
-- **Mot de passe maître** : au moins 10 caractères. Une phrase est idéale (ex. « trois pommes vertes sous la table »).
-- **Notez-le sur papier** et rangez-le avec les documents importants de l'association. **Sans lui, les sauvegardes sont illisibles** :
-  personne, pas même les auteurs du logiciel, ne peut les ouvrir. Donnez-le à une deuxième personne de confiance.
+Le Coffre vérifie les nouvelles versions à l'ouverture puis toutes les 6 heures (**Réglages → Mises à jour** pour vérifier tout de suite).
 
-À chaque ouverture, le Coffre demande ce mot de passe. Le bouton **🔒 Verrouiller** referme le Coffre sans quitter.
+- **Windows** : la nouvelle version se télécharge seule et s'installe **à la fermeture** du logiciel (ou bouton **Redémarrer et installer**).
+- **Mac** : le logiciel n'étant pas signé, il ne peut pas se remplacer lui-même : il vous prévient et ouvre la page de téléchargement ;
+  installez le nouveau `.dmg` par-dessus.
 
-## 3. Ajouter vos outils
+Une mise à jour ne touche **jamais** à vos données (elles sont dans le dossier du Coffre, pas dans le logiciel).
 
-Onglet **Outils et sauvegardes** → **＋ Ajouter un outil** :
+## 3. Créer le Coffre
 
-1. Choisissez l'outil (Madrassa, Ramadhan, Réservations, Aïd) et un nom (ex. « Aïd », « Madrassa »). Ce nom est aussi celui du dossier des sauvegardes.
-2. Collez l'**adresse du site** de l'outil (ex. `https://aid-mastructure.pages.dev`). Le Coffre trouve tout seul le projet Supabase.
-   S'il n'y arrive pas : ouvrez **Adresse non reconnue ?** et collez l'adresse du projet (`https://xxxx.supabase.co`) et la **clé publiable**
-   (Supabase → Project Settings → API Keys). **Jamais la clé secrète** : le Coffre la refuse.
-3. **Connexion** avec le compte **administrateur** de l'outil :
-   - Ramadhan, Réservations, Aïd : numéro de portable et mot de passe ;
-   - Madrassa : identifiant et mot de passe, puis le **code à 6 chiffres** de l'application d'authentification.
-4. La **première sauvegarde** se fait aussitôt.
+- **Emplacement** : par défaut `Documents/Coffre`.
+- **Mot de passe maître** : au moins 10 caractères ; une phrase est idéale. **Notez-le sur papier**, rangez-le avec les documents importants
+  et donnez-le à une deuxième personne de confiance. **Sans lui, tout est illisible** : personne ne peut le retrouver.
 
-Le mot de passe de l'outil **n'est pas gardé** : le Coffre garde seulement une autorisation de lecture, chiffrée, qui se renouvelle à chaque usage.
-Si elle expire (par exemple si le Coffre n'a pas été ouvert depuis longtemps, ou si le mot de passe de l'administrateur a été changé),
-la sauvegarde échoue avec le message « Connexion expirée » : cliquez **Reconnecter**.
+Le bouton **Verrouiller** (en bas du menu) referme le Coffre sans quitter.
 
-## 4. Sauvegardes
+## 4. Fiche de l'association (marque blanche)
 
-- **Automatiques** : une par jour et par outil, **tant que le Coffre est ouvert** (vérification toutes les heures). Le plus simple :
-  ouvrir le Coffre une fois par jour, ou le laisser ouvert sur l'ordinateur de l'association.
-- **Sauvegarder maintenant** : avant une opération importante (fin de campagne, clôture de l'année scolaire…).
-- Les **30 dernières** sont gardées par outil ; les plus anciennes sont supprimées automatiquement.
-- Chaque ligne d'outil indique la date de la dernière sauvegarde ; en **orange** si elle a plus de 2 jours, en **rouge** si elle a échoué.
-- Les tables qu'un compte n'a pas le droit de lire, ou qui n'existent pas dans votre version de l'outil, sont signalées (« non lues ») sans bloquer le reste.
-  Les secrets (jetons HelloAsso, sessions) ne sont jamais copiés.
+**Réglages → Votre association** : nom, sigle, **régime** (association cultuelle 1905, loi 1901, ou les deux), RNA, SIRET, adresse,
+président, trésorier, secrétaire, signataire des reçus, **logo** et **couleur**. Le logiciel prend votre nom, votre logo et votre couleur ;
+ces informations remplissent aussi les actes, les reçus, les affiches et les archives.
 
-**Copie de secours** : onglet **Réglages → Ouvrir le dossier**, copiez le dossier **Coffre** entier sur une clé USB ou un disque externe,
-de temps en temps. Il reste **illisible sans le mot de passe maître**. Pour le relire sur un autre ordinateur : installez le Coffre,
-puis à l'écran de verrouillage **Choisir un autre dossier** et désignez la copie.
+## 5. Applications liées
 
-## 5. Tableau de bord
+**Réglages → Applications liées** : cliquez **Lier** sur chaque outil que vous utilisez.
 
-Onglet **Tableau de bord** : choisissez l'**outil**, la **sauvegarde** (date), puis selon l'outil la **campagne** (Aïd), l'**événement** (Réservations),
-la **saison** (Ramadhan) ou l'**année scolaire** (Madrassa). Les chiffres sont ceux **du moment de la sauvegarde** :
+1. Un nom (ex. « Cotisations ») et l'**adresse du site** de l'outil (ex. `https://cotisations-mastructure.pages.dev`).
+   Si l'adresse n'est pas reconnue : ouvrez **Indiquer le projet Supabase** et collez l'adresse du projet et la **clé publiable** (jamais la clé secrète).
+2. **Connexion** avec le compte **administrateur** de l'outil (numéro de portable et mot de passe ; pour Madrassa, identifiant, mot de passe
+   puis code à 6 chiffres). Le mot de passe **n'est pas gardé** : seulement une autorisation de lecture, chiffrée.
+3. La première sauvegarde se fait aussitôt. Ensuite : **une par jour** tant que le Coffre est ouvert.
 
-- **Aïd** : réservations, moutons, acomptes, arrivés, zone tampon, servis, pesées, encaissements par mode, quotas, montants manquants ;
-- **Réservations** : réservations, arrivés, totaux des champs nombre et montant, répartition des champs à choix, liste ;
-- **Ramadhan** : iftar (jours, inscriptions), colis (bénéficiaires, remis), chèques viande, recettes, dépenses, solde ;
-- **Madrassa** : élèves, familles, classes, cotisations dues, encaissé, reste à encaisser, familles concernées.
+Chaque outil lié apparaît dans le menu, avec :
 
-**Toutes les données** (en bas) : chaque table de la sauvegarde, avec une recherche.
+- son **tableau de bord** (choix de la sauvegarde et de la période / campagne / saison / année) : chiffres clés, graphiques, listes ;
+  pour **Cotisations** : adhérents à jour, à relancer, encaissé par mois, par mode et par personne, **grille mensuelle**, liste à relancer ;
+- **Ouvrir l'espace admin** : le site de l'outil s'ouvre dans une fenêtre du logiciel. Connectez-vous une fois (mot de passe de l'outil) :
+  la connexion est gardée sur cet ordinateur. Bouton **…** → **Oublier la connexion de l'espace admin** pour la retirer ;
+- **Sauvegarder maintenant** et **Exporter (Excel)** ;
+- bouton **…** : modifier l'adresse du site, reconnecter, renommer, retirer.
 
-## 6. Exporter
+## 6. Documents
 
-**Outils et sauvegardes → Sauvegardes** → **Exporter** sur la date voulue, puis choisissez un dossier. Le Coffre crée un dossier avec :
+**Documents** → **Ajouter des documents**, ou **glissez des fichiers** dans la zone prévue. Choisissez la **catégorie** et le **sous-dossier**,
+une **date** et, si le document expire (assurance, bail, contrat, qualité cultuelle…), une **échéance** : elle apparaît dans l'accueil
+30 jours avant. Les fichiers sont **chiffrés** dans le Coffre ; vos originaux ne sont pas modifiés (vous pouvez les supprimer ensuite).
+**Ouvrir** crée une copie lisible temporaire, effacée à la fermeture du logiciel. **Accès restreint** : pièces d'identité, signatures… exclues des archives sauf demande.
 
-- `donnees.xlsx` : une feuille par table ;
-- `donnees.json` : tout le contenu ;
-- `restauration.sql` : pour remettre les données dans une nouvelle installation (§ 7).
+## 7. Conformité
 
-⚠️ Ces fichiers sont **en clair** et contiennent des données personnelles : gardez-les en lieu sûr et supprimez-les quand ils ne servent plus.
+Répondez aux questions (oui / non / je ne sais pas, dates), puis **Enregistrer le diagnostic**. Chaque domaine passe en vert, orange ou rouge
+avec l'action à mener. Le diagnostic aide à ne rien oublier : il **ne remplace pas** l'avis d'un juriste. Refaites-le chaque année.
 
-## 7. Restaurer un outil perdu
+## 8. Sécurité ERP
 
-Si le projet Supabase d'un outil est perdu (supprimé, suspendu, compte inaccessible) :
+- **Effectif** : une ligne par salle (places assises, mètres de bancs, surface sans sièges). Le logiciel calcule l'effectif et la **catégorie**.
+- **Vérifications périodiques** : date du dernier contrôle, périodicité, prestataire, résultat. Le prochain contrôle est calculé ;
+  rouge en retard, orange dans les 45 jours. Décochez ce qui ne vous concerne pas.
+- **Rondes** : à faire avant les grands rassemblements.
+- **Registre de sécurité (PDF)** : pour la commission de sécurité ; il est aussi rangé dans Documents.
 
-1. **Réinstallez l'outil** sur un nouveau projet Supabase en suivant son guide d'installation, jusqu'à la **première mise à jour automatique** (les tables sont alors créées).
-2. Dans le Coffre, **exportez** la dernière bonne sauvegarde de cet outil.
-3. Supabase (nouveau projet) → **SQL Editor** → **New query** → collez tout le contenu de `restauration.sql` → **Run**.
-   Le résultat affiche « Restauration terminée » ou la liste des tables non restaurées et la raison.
-4. **Recréez le compte administrateur** dans l'outil (premier compte), puis les autres comptes : les mots de passe ne sont jamais sauvegardés.
-5. **Madrassa** : les profils (et ce qui en dépend) ne passent qu'une fois les comptes recréés **avec les mêmes identifiants** ; relancez alors `restauration.sql`
-   (les lignes déjà restaurées ne sont pas doublées).
-6. Dans le Coffre : **Retirer** l'ancien outil (ses sauvegardes restent dans le dossier) et **ajouter** le nouveau.
+## 9. Actes et reçus
 
-## 8. Réglages
+- **Actes** : convocation à l'AG (avec pouvoir), PV d'AG, compte rendu de réunion, PV de passation, déclaration de manifestation sur la voie publique.
+  Remplissez, **Créer le PDF** : il est enregistré et rangé dans Documents.
+- **Reçus fiscaux** : le logiciel demande d'abord si le donateur a reçu quelque chose en échange (si oui : **pas de reçu fiscal**).
+  Numérotation continue par année (`2026-0001`…) ; un reçu annulé garde son numéro. Les totaux par année (nombre et montant) sont ceux à déclarer.
+  Le modèle reprend les mentions du formulaire Cerfa n° 11580 : **faites-le valider** avant usage.
 
-- **Changer le mot de passe maître** : toutes les sauvegardes sont rechiffrées. Les copies faites avant (clé USB) gardent l'ancien mot de passe.
-- **Mot de passe maître perdu** : les sauvegardes sont définitivement illisibles. Créez un nouveau Coffre dans un autre dossier et reconnectez vos outils.
+## 10. Affichage
 
-## 9. Sécurité, en résumé
+Affiches A4 à imprimer, aux couleurs de l'association : consignes incendie, sortie de secours, interdiction de fumer, capacité de la salle,
+effets personnels, dons et reçus, permanence du bureau, mariage civil.
 
-- Le Coffre ne fait que **lire** les données, avec les droits du compte administrateur ; il ne modifie rien dans vos outils.
-- Il ne contacte **que** les sites et projets Supabase de vos outils. Aucune donnée n'est envoyée aux auteurs du logiciel.
-- Les sauvegardes et l'autorisation de lecture sont chiffrées (AES-256-GCM, clé tirée du mot de passe maître par scrypt).
-- Un fichier de sauvegarde modifié, même d'un seul octet, est refusé.
+## 11. Sauvegardes et archives
+
+- **Copie de secours** : copiez le dossier du Coffre (bouton **Ouvrir le dossier du Coffre**) sur une clé USB ou un disque externe rangé ailleurs.
+  Il reste illisible sans le mot de passe maître. Pour le relire ailleurs : installez le Coffre, **Choisir un autre emplacement**, désignez la copie.
+- **Archive en clair** : un dossier lisible **sans le logiciel**, rangé par catégorie, avec les registres en CSV, un sommaire (`00_SOMMAIRE.html`)
+  et l'empreinte de chaque fichier. Profils : complète, contrôle préfectoral, commission de sécurité, contrôle des reçus fiscaux, passation de bureau.
+  ⚠️ En clair = données personnelles lisibles : gardez-la en lieu sûr.
+- **Sauvegardes des outils** : les 30 dernières de chaque outil, à consulter ou exporter (Excel, JSON, `restauration.sql`).
+
+## 12. Restaurer un outil perdu
+
+1. Réinstallez l'outil sur un nouveau projet Supabase (guide de l'outil), jusqu'à la première mise à jour automatique.
+2. Dans le Coffre, **exportez** la dernière bonne sauvegarde de l'outil.
+3. Supabase → **SQL Editor** → collez `restauration.sql` → **Run**.
+4. Recréez les comptes dans l'outil (les mots de passe ne sont jamais sauvegardés).
+5. Dans le Coffre : retirez l'ancien outil et liez le nouveau.
+
+## 13. Mot de passe maître et sécurité
+
+- **Changer le mot de passe maître** (Réglages) : tout est rechiffré. Les copies déjà faites (clé USB) gardent l'ancien.
+- **Mot de passe perdu** : les données sont définitivement illisibles.
+- Le Coffre ne fait que **lire** les outils en ligne. Il ne contacte que leurs sites et la page des versions (mises à jour). Aucune donnée n'est envoyée aux auteurs.
+- Un seul ordinateur à la fois : pas de synchronisation entre postes dans cette version.
 - Verrouillez le Coffre quand vous quittez l'ordinateur ; utilisez une session Windows/Mac protégée par mot de passe.

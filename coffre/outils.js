@@ -21,6 +21,15 @@ const OUTILS = {
     tableaux: {},
     comptes: null,
   },
+  cotisations: {
+    nom: "Cotisations",
+    aide: "Numéro de portable et mot de passe d'un responsable (de préférence l'administrateur).",
+    email: (s) => tel(s) + "@cotisations.invalid",
+    tables: ["structure", "adherents", "engagements", "cotisations", "relances"],
+    ordre: {},
+    tableaux: { structure: ["modes"] },
+    comptes: "liste_responsables",
+  },
   ramadhan: {
     nom: "Ramadhan",
     aide: "Numéro de portable et mot de passe d'un responsable.",
