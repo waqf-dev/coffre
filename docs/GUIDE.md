@@ -93,7 +93,9 @@ La vérification ouvre le **document à l'écran** : chaque mention trouvée y e
 pour s'y rendre). Pour corriger, **sélectionnez un passage à la souris** : une fenêtre propose de l'associer à **un ou plusieurs points**
 (cochez-les), puis **Enregistrer**. C'est enregistré aussitôt, et pour chaque point le logiciel indique si le passage contient bien ce qui
 est attendu (« confirmé »), s'il est formulé autrement (« à confirmer ») ou non (« non confirmé », avec l'explication). Un point
-« Trouvé » à tort : **Pas dans le document** (ou sélectionnez le bon passage). **Annuler ma correction** revient au résultat automatique.
+« Trouvé » à tort : **Pas dans le document**. Bonne mention mais mauvais endroit : **Corriger l'emplacement**, puis sélectionnez le bon
+passage. **Annuler ma correction** revient au résultat automatique pour ce point. **Revérifier** garde vos corrections ;
+**Réinitialiser mes corrections** (deux clics) les efface toutes.
 Pour un scan, **Valider quand même** marque un point vérifié à l'œil ; ces points restent signalés « à confirmer par un professionnel ».
 
 ## 7. Conformité

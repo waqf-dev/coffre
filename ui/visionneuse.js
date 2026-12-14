@@ -19,13 +19,15 @@ PAGES.verifdoc = async (m) => {
   const D = await U.rechargerDonnees(), doc = D.documents.find((d) => d.id === V.id); if (!doc) return U.aller("documents");
   const p = PC.PIECES.find((x) => x.id === doc.piece), sit = PC.situation(D), liste = PC.pointsDe(p, sit);
   V.manuel = JSON.parse(JSON.stringify((doc.verif && doc.verif.manuel) || {}));
+  if (V.cible && !PC.pointsDe(p, sit).some((x) => x[0] === V.cible)) V.cible = null;
   const lu = V.lu || (V.lu = await K.texteDocument(doc.id).catch(() => ({ lisible: false, raison: "erreur" })));
   const v = PC.verifier(p, lu, sit, V.manuel);
   const couleur = (t) => COULEURS[liste.findIndex((x) => x[0] === t) % COULEURS.length];
 
   m.innerHTML = `<div class="entete"><div><a href="#" id="vd-ret">← Documents</a><h2 style="margin-top:6px">Vérification : ${esc(p.t)}</h2>
       <p class="sub" style="margin:0">${esc(doc.titre)} · ${esc(doc.nom)}</p></div>
-      <div class="row"><button class="btn" id="vd-relance">Revérifier le document</button></div></div>
+      <div class="row">${Object.keys(V.manuel).length ? '<button class="btn" id="vd-raz" title="Efface toutes vos corrections sur ce document">Réinitialiser mes corrections</button>' : ""}<button class="btn" id="vd-relance" title="Vos corrections sont conservées">Revérifier le document</button></div></div>
+    ${V.cible ? `<div class="vd-bandeau"><span class="vd-pastille" style="background:${couleur(V.cible)}"></span><span class="grow"><b>${esc(V.cible)}</b> : sélectionnez dans le document le bon passage (glisser la souris sur le texte), puis « Enregistrer ».</span><button class="btn sm" id="vd-cible-non">Annuler</button></div>` : ""}
     <div class="vd-grille"><div class="vd-doc" id="vd-doc"><p class="muted small" style="padding:20px">Affichage du document…</p></div>
     <div class="vd-panneau" id="vd-panneau"><div class="card">
       <p class="small" style="margin-top:0">${v.manque ? `<span class="pill warn">${v.manque} point(s) attendu(s) à revoir</span>` : `<span class="pill ok">Points attendus : tous présents</span>`}
@@ -42,6 +44,7 @@ PAGES.verifdoc = async (m) => {
           ${x.etat === "non" ? `<br><span class="small">Ce passage ne contient pas ce qui est attendu. ${esc(x.aide || "")}</span>` : x.etat !== "auto" && x.aide ? `<br><span class="small muted">${esc(x.aide)}</span>` : ""}
           <div class="row" style="margin-top:6px;flex-wrap:wrap">
             ${x.etat !== "rejete" && x.etat !== "absent" ? `<button class="btn sm" data-voir="${esc(x.t)}">Voir</button>` : ""}
+            <button class="btn sm ${V.cible === x.t ? "p" : ""}" data-corr="${esc(x.t)}" title="Sélectionner dans le document le passage qui correspond à ce point">${x.etat === "absent" || x.etat === "rejete" ? "Indiquer le passage" : "Corriger l'emplacement"}</button>
             ${["auto", "manuel", "souple", "force"].includes(x.etat) ? `<button class="btn sm" data-rejete="${esc(x.t)}" title="La mention n'est pas réellement dans le document">Pas dans le document</button>` : ""}
             ${man.texte || man.rejete || man.force ? `<button class="btn sm" data-retire="${esc(x.t)}">${man.rejete ? "Annuler" : "Annuler ma correction"}</button>` : ""}
             ${x.etat === "non" || (x.etat === "absent" && !lu.lisible) ? `<button class="btn sm" data-force="${esc(x.t)}">Valider quand même</button>` : ""}
@@ -62,7 +65,14 @@ PAGES.verifdoc = async (m) => {
   const etatDe = (nv, k) => PC.ETATS[nv.points.find((y) => y.t === k).etat][0];
 
   $("#vd-ret").onclick = (e) => { e.preventDefault(); S.VERIFDOC = null; U.aller("documents"); };
-  $("#vd-relance").onclick = () => enregistrer().catch(erreur);
+  $("#vd-relance").onclick = () => enregistrer((nv) => (nv.manque ? `${nv.manque} point(s) attendu(s) à revoir` : "Tous les points attendus sont présents") + (Object.keys(V.manuel).length ? " (vos corrections sont conservées)" : "")).catch(erreur);
+  if ($("#vd-raz")) $("#vd-raz").onclick = (e) => {
+    const b = e.currentTarget;
+    if (!b.dataset.sur) { b.dataset.sur = 1; b.textContent = "Confirmer : tout effacer ?"; b.classList.add("p"); setTimeout(() => { if (b.isConnected) { delete b.dataset.sur; b.textContent = "Réinitialiser mes corrections"; b.classList.remove("p"); } }, 4000); return; }
+    V.manuel = {}; V.cible = null; enregistrer(() => "Corrections effacées : résultat de la vérification automatique").catch(erreur);
+  };
+  if ($("#vd-cible-non")) $("#vd-cible-non").onclick = () => { V.cible = null; U.aller("verifdoc"); };
+  $$("[data-corr]", m).forEach((b) => (b.onclick = () => { V.cible = b.dataset.corr; V.scroll = $("#vd-doc").scrollTop; V.scrollP = $("#vd-panneau").scrollTop; U.aller("verifdoc"); }));
   $$("[data-retire]", m).forEach((b) => (b.onclick = () => { delete V.manuel[b.dataset.retire]; enregistrer().catch(erreur); }));
   $$("[data-rejete]", m).forEach((b) => (b.onclick = () => { V.manuel[b.dataset.rejete] = { rejete: true }; enregistrer(() => "Point écarté : compté comme absent du document").catch(erreur); }));
   $$("[data-force]", m).forEach((b) => (b.onclick = () => { const k = b.dataset.force; V.manuel[k] = { ...(V.manuel[k] || {}), force: true }; enregistrer(() => "Point validé à la main (à confirmer par un professionnel)").catch(erreur); }));
@@ -112,7 +122,7 @@ PAGES.verifdoc = async (m) => {
     const texte = vue.plein.slice(ancre.a, ancre.b).replace(/\s+/g, " ").trim();
     const f = document.createElement("div"); f.id = "vd-assoc"; f.className = "vd-assoc card";
     f.innerHTML = `<b>Ce passage concerne :</b><p class="small muted" style="margin:4px 0 8px">« ${esc(court(texte, 120))} »</p>
-      <div class="vd-assoc-liste">${v.points.map((pt) => `<label class="vd-assoc-l"><input type="checkbox" value="${esc(pt.t)}"> <span class="vd-pastille" style="background:${couleur(pt.t)}"></span> <span>${esc(pt.t)} <span class="small muted">(${esc(PC.ETATS[pt.etat][0].toLowerCase())})</span></span></label>`).join("")}</div>
+      <div class="vd-assoc-liste">${v.points.map((pt) => `<label class="vd-assoc-l"><input type="checkbox" value="${esc(pt.t)}" ${V.cible === pt.t ? "checked" : ""}> <span class="vd-pastille" style="background:${couleur(pt.t)}"></span> <span>${esc(pt.t)} <span class="small muted">(${esc(PC.ETATS[pt.etat][0].toLowerCase())})</span></span></label>`).join("")}</div>
       <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn sm" id="vd-as-non">Annuler</button><button class="btn sm p" id="vd-as-ok">Enregistrer</button></div>`;
     document.body.append(f);
     const w = f.offsetWidth, h = f.offsetHeight;
@@ -124,7 +134,7 @@ PAGES.verifdoc = async (m) => {
     $("#vd-as-ok", f).onclick = () => {
       const ks = $$("input:checked", f).map((c) => c.value); if (!ks.length) return toast("Cochez au moins un point.");
       for (const k of ks) V.manuel[k] = { texte: texte.slice(0, 3000), ancre };
-      fermer(); window.getSelection().removeAllRanges();
+      V.cible = null; fermer(); window.getSelection().removeAllRanges();
       enregistrer((nv) => ks.map((k) => `${k} : ${etatDe(nv, k).replace(/^Surligné : /, "")}`).join(" · ")).catch(erreur);
     };
   }

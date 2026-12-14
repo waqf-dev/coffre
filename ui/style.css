@@ -149,3 +149,6 @@ details > summary { cursor: pointer; }
 .vd-assoc-l { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
 .vd-assoc-l:hover { background: #f1f5f4; }
 .vd-assoc-l .vd-pastille { margin-top: 3px; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; }
+.vd-bandeau { display: flex; gap: 10px; align-items: center; background: #fff7e0; border: 1px solid #f0d58a; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; }
+.textLayer > .endOfContent { z-index: 0; }

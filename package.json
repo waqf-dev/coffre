@@ -1,7 +1,7 @@
 {
   "name": "coffre",
   "productName": "Coffre",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "description": "Logiciel de bureau des associations : documents chiffrés, conformité, registre de sécurité, actes et reçus, sauvegarde et tableaux de bord des outils en ligne",
   "main": "main.js",
   "author": "waqf-dev",
