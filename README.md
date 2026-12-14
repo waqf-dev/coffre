@@ -22,7 +22,8 @@ il prend le nom, le logo et la couleur de votre association) et garde **sur son 
   et ouvre la page de téléchargement, car il n'est pas signé). Vos données ne sont jamais touchées par une mise à jour.
 
 Chiffrement : **mot de passe maître** (scrypt + AES-256-GCM). Sans lui, rien n'est lisible.
-Le logiciel ne contacte **que** les sites de vos outils et la page des versions sur GitHub (mises à jour).
+Le logiciel ne contacte **que** les sites de vos outils et la page des versions sur GitHub (mises à jour, désactivable) :
+voir **[docs/CONFIDENTIALITE.md](docs/CONFIDENTIALITE.md)**.
 
 Limites actuelles : un seul poste (pas de synchronisation entre plusieurs ordinateurs) ; les modèles de reçu fiscal et d'actes
 sont à faire valider par un juriste avant usage.
@@ -31,6 +32,16 @@ sont à faire valider par un juriste avant usage.
 
 Téléchargez l'installateur dans **[Releases](../../releases)** (`Coffre-installation-….exe` pour Windows, `Coffre-….dmg` pour Mac)
 et suivez **[docs/GUIDE.md](docs/GUIDE.md)**.
+
+## Code signing policy
+
+Signature du programme d'installation Windows (en cours de mise en place) :
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Auteurs (committers) et relecteurs : [membres de waqf-dev](https://github.com/waqf-dev) ;
+- Approbateurs (chaque version signée est approuvée à la main) : [propriétaire de waqf-dev](https://github.com/waqf-dev) ;
+- Chaque installateur est construit automatiquement par GitHub Actions depuis ce dépôt (`.github/workflows/construire.yml`) ;
+- Confidentialité : [docs/CONFIDENTIALITE.md](docs/CONFIDENTIALITE.md).
 
 ## Développement
 

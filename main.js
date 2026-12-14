@@ -167,3 +167,4 @@ ipcMain.handle("notifier", R((titre, corps) => { if (Notification.isSupported())
 // ---- Mises à jour du logiciel
 ipcMain.handle("majVerifier", R(() => MAJ.verifier()));
 ipcMain.handle("majInstaller", R(() => MAJ.installer()));
+ipcMain.handle("majAuto", R((oui) => MAJ.definirAuto(oui)));

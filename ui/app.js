@@ -309,11 +309,12 @@
       <div class="grid2" style="margin-top:14px"><div class="card"><h3>Mises à jour du logiciel</h3><p>Version installée : <b>${esc(S.ETAT.version)}</b></p>
         <p class="small">${esc(maj.message || "Le logiciel vérifie les nouvelles versions à l'ouverture puis toutes les 6 heures.")}${maj.progression && maj.statut === "telechargement" ? " (" + maj.progression + " %)" : ""}</p>
         <p class="small muted">Les nouvelles versions s'installent sans réinstaller ni toucher à vos données (Windows : à la fermeture du logiciel). Sur Mac, le logiciel vous prévient et ouvre la page de téléchargement.</p>
+        <label class="small row" style="gap:8px;margin:8px 0"><input type="checkbox" id="mj-auto" ${maj.auto === false ? "" : "checked"}> Rechercher automatiquement les nouvelles versions (contacte GitHub)</label>
         <div class="row"><button class="btn" id="mj-v">Vérifier maintenant</button>${["prete", "a_telecharger"].includes(maj.statut) ? `<button class="btn a" id="mj-i">${maj.statut === "prete" ? "Redémarrer et installer" : "Télécharger la nouvelle version"}</button>` : ""}</div></div>
       <div class="card"><h3>Mot de passe maître</h3><label class="f">Mot de passe actuel</label><input type="password" id="r-a" autocomplete="off">
         <div class="f2"><div><label class="f">Nouveau (10 caractères min.)</label><input type="password" id="r-n1" autocomplete="off"></div><div><label class="f">Retapez-le</label><input type="password" id="r-n2" autocomplete="off"></div></div>
         <p class="small muted">Tout est rechiffré (documents, sauvegardes) : cela peut prendre une minute. Les copies déjà faites sur clé USB gardent l'ancien mot de passe.</p><div id="r-msg"></div><button class="btn p" id="r-ok">Changer</button></div></div>
-      <p class="small muted" style="margin-top:14px">Dossier : <code>${esc(S.ETAT.racine)}</code> · logiciel libre (AGPL v3) · aucune donnée n'est envoyée ailleurs que vers les sites de vos outils et la page des mises à jour.</p>`;
+      <p class="small muted" style="margin-top:14px">Dossier : <code>${esc(S.ETAT.racine)}</code> · logiciel libre (AGPL v3) · aucune donnée n'est envoyée ailleurs que vers les sites de vos outils et la page des mises à jour (GitHub, désactivable ci-dessus).</p>`;
     let logo = a.logo || "";
     $("#a-logo").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { logo = await reduire(f); toast("Logo prêt : cliquez Enregistrer"); } catch (x) { erreur(x); } };
     const sl = $("#a-sansLogo"); if (sl) sl.onclick = () => { logo = ""; toast("Logo retiré : cliquez Enregistrer"); };
@@ -328,6 +329,7 @@
     };
     $$("[data-lier]", m).forEach((b) => (b.onclick = () => lier(b.dataset.lier)));
     $$("[data-go]", m).forEach((b) => (b.onclick = () => aller(b.dataset.go)));
+    $("#mj-auto").onchange = async (e) => { try { const v = await K.majAuto(e.target.checked); S.ETAT.maj = { ...(S.ETAT.maj || {}), auto: v }; toast(v ? "Recherche automatique activée" : "Recherche automatique désactivée"); } catch (x) { erreur(x); } };
     $("#mj-v").onclick = async () => { $("#mj-v").disabled = true; try { S.ETAT.maj = await K.majVerifier(); } catch (e) { erreur(e); } aller("reglages"); };
     const mi = $("#mj-i"); if (mi) mi.onclick = () => K.majInstaller();
     $("#r-ok").onclick = async () => {

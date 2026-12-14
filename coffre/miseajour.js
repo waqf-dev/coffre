@@ -6,10 +6,17 @@
 //    et ouvre la page de téléchargement (glisser la nouvelle version dans Applications).
 "use strict";
 const { app, shell } = require("electron");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const PAGE = "https://github.com/waqf-dev/coffre/releases/latest";
+// Préférence : la recherche automatique peut être coupée dans Réglages (le bouton « Vérifier maintenant » reste disponible).
+const PREFS = () => path.join(app.getPath("userData"), "preferences.json");
+const lirePrefs = () => { try { return JSON.parse(fs.readFileSync(PREFS(), "utf8")); } catch (e) { return {}; } };
+const auto = () => lirePrefs().majAuto !== false;
+let minuteur = null;
 let au = null, envoyer = () => {}, etat = { statut: "inactif", version: null, message: "", progression: null };
-const maj = (x) => { etat = { ...etat, ...x }; envoyer("majLogiciel", etat); };
+const maj = (x) => { etat = { ...etat, ...x }; envoyer("majLogiciel", { ...etat, auto: auto() }); };
 
 function demarrer(env) {
   envoyer = env;
@@ -24,13 +31,22 @@ function demarrer(env) {
   au.on("download-progress", (p) => maj({ progression: Math.round(p.percent) }));
   au.on("update-downloaded", (i) => maj({ statut: "prete", version: i.version, progression: 100, message: `Version ${i.version} prête : elle s'installera à la fermeture du logiciel.` }));
   au.on("error", (e) => maj({ statut: "erreur", message: "Mise à jour impossible pour l'instant (" + String(e && e.message || e).split("\n")[0].slice(0, 140) + ")." }));
-  const v = () => au.checkForUpdates().catch(() => {});
-  setTimeout(v, 8000); setInterval(v, 6 * 3600e3);
+  programmer();
 }
-async function verifier() { if (!au) return etat; await au.checkForUpdates().catch((e) => maj({ statut: "erreur", message: String(e.message || e).slice(0, 160) })); return etat; }
+function programmer() {
+  clearInterval(minuteur); minuteur = null;
+  if (!au || !auto()) { if (au) maj({ statut: "inactif", message: "Recherche automatique désactivée : cliquez « Vérifier maintenant » pour chercher une nouvelle version." }); return; }
+  const v = () => au.checkForUpdates().catch(() => {});
+  setTimeout(v, 8000); minuteur = setInterval(v, 6 * 3600e3);
+}
+function definirAuto(oui) {
+  fs.writeFileSync(PREFS(), JSON.stringify({ ...lirePrefs(), majAuto: !!oui }, null, 2));
+  programmer(); return auto();
+}
+async function verifier() { if (!au) return { ...etat, auto: auto() }; await au.checkForUpdates().catch((e) => maj({ statut: "erreur", message: String(e.message || e).slice(0, 160) })); return { ...etat, auto: auto() }; }
 function installer() {
   if (process.platform === "darwin" || etat.statut !== "prete") { shell.openExternal(PAGE); return "page"; }
   setImmediate(() => au.quitAndInstall(false, true)); return "redemarrage";
 }
 
-module.exports = { demarrer, verifier, installer, etat: () => etat };
+module.exports = { demarrer, verifier, installer, definirAuto, auto, etat: () => ({ ...etat, auto: auto() }) };

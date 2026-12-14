@@ -6,7 +6,7 @@ const API = {};
 for (const c of ["etat", "creer", "deverrouiller", "verrouiller", "choisirRacine", "outils", "ajouterOutil", "modifierOutil", "retirerOutil", "connecter",
   "validerCode", "sauvegarder", "sauvegardes", "lire", "exporter", "ouvrirAdmin", "oublierConnexionAdmin", "donnees", "enregistrer", "emettreRecu", "annulerRecu",
   "ajouterDocuments", "ajouterFichiers", "modifierDocument", "supprimerDocument", "ouvrirDocument", "enregistrerDocumentSous", "pdf", "archive", "copiesLogiciel",
-  "changerMdp", "ouvrirDossier", "notifier", "majVerifier", "majInstaller"]) API[c] = appel(c);
+  "changerMdp", "ouvrirDossier", "notifier", "majVerifier", "majInstaller", "majAuto"]) API[c] = appel(c);
 // Fichiers glissés dans la fenêtre : chemin sur le disque (rangés ensuite, chiffrés, par le processus principal)
 API.cheminDe = (f) => webUtils.getPathForFile(f);
 API.surProgression = (fn) => ipcRenderer.on("progression", (_e, p) => fn(p));
