@@ -112,11 +112,12 @@ PAGES.verifdoc = async (m) => {
   if (!vue) return;
 
   // Sélection d'un passage : fenêtre pour l'associer à un ou plusieurs points
-  zone.onmouseup = (e) => setTimeout(() => {
+  const relache = (e) => setTimeout(() => {
     const sel = window.getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return;
     const ancre = vue.ancre(sel.getRangeAt(0)); if (!ancre || ancre.b - ancre.a < 2) return;
     proposer(e.clientX, e.clientY, ancre);
   }, 10);
+  if (vue.pdf) vue.relache = relache; else zone.onmouseup = relache;
   function proposer(x, y, ancre) {
     $("#vd-assoc")?.remove();
     const texte = vue.plein.slice(ancre.a, ancre.b).replace(/\s+/g, " ").trim();
@@ -174,6 +175,56 @@ function afficherTexte(zone, texte, cibles, couleur) {
 }
 
 let enCours = null;
+// Sélection à la souris dans les pages PDF. La sélection du navigateur sur la couche de texte de pdf.js est capricieuse
+// (départ dans la marge, passage entre deux lignes : rien ne se sélectionne ou tout saute au début de la page).
+// Le logiciel la calcule donc lui-même : à chaque mouvement, la lettre la plus proche du pointeur (même ligne d'abord),
+// puis la sélection est posée par programme (setBaseAndExtent) : elle s'affiche et se lit comme une sélection normale.
+let actif = null;
+let ecoute = false;
+function ecouterSouris() {
+  if (ecoute) return; ecoute = true;
+  let attente = false;
+  document.addEventListener("mousemove", (e) => {
+    if (!actif || !actif.depart || !(e.buttons & 1) || attente) return;
+    attente = true; const x = e.clientX, y = e.clientY;
+    requestAnimationFrame(() => { attente = false; if (!actif || !actif.depart) return; const q = actif.posA(x, y); if (q) window.getSelection().setBaseAndExtent(actif.depart[0], actif.depart[1], q[0], q[1]); });
+  });
+  document.addEventListener("mouseup", (e) => {
+    if (!actif || !actif.depart) return;
+    const q = actif.posA(e.clientX, e.clientY); if (q) window.getSelection().setBaseAndExtent(actif.depart[0], actif.depart[1], q[0], q[1]);
+    actif.depart = null; if (actif.vue.relache) actif.vue.relache(e);
+  });
+}
+function activerSelection(zone, morceaux, vue) {
+  // Position (nœud de texte, décalage) de la lettre la plus proche du point (x, y)
+  const posA = (x, y) => {
+    const cr = document.caretRangeFromPoint && document.caretRangeFromPoint(x, y);
+    if (cr && cr.startContainer.nodeType === 3 && cr.startContainer.parentElement && cr.startContainer.parentElement.dataset.m !== undefined && zone.contains(cr.startContainer)) return [cr.startContainer, cr.startOffset];
+    let best = null, bd = Infinity;
+    for (const mo of morceaux) {
+      const n = mo.div.firstChild; if (!n || n.nodeType !== 3) continue;
+      const r = mo.div.getBoundingClientRect(); if (!r.width) continue;
+      const dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0, dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+      const d = dy * 1000 + dx; if (d < bd) { bd = d; best = { n, r }; }
+    }
+    if (!best) return null;
+    const len = best.n.length, off = x <= best.r.left ? 0 : x >= best.r.right ? len : Math.round(((x - best.r.left) / best.r.width) * len);
+    return [best.n, Math.max(0, Math.min(len, off))];
+  };
+  actif = { zone, posA, vue, depart: null }; ecouterSouris();
+  zone.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || !e.target.closest(".vd-page") || e.detail > 1) return;
+    const p = posA(e.clientX, e.clientY); if (!p) return;
+    e.preventDefault(); actif.depart = p; window.getSelection().collapse(p[0], p[1]);
+  });
+  // Double-clic : le mot sous le pointeur
+  zone.addEventListener("dblclick", (e) => {
+    const p = posA(e.clientX, e.clientY); if (!p) return;
+    const s = p[0].data; let a = p[1], b = p[1]; const L = /[\p{L}\p{N}'’-]/u;
+    while (a > 0 && L.test(s[a - 1])) a--; while (b < s.length && L.test(s[b])) b++;
+    if (b > a) { window.getSelection().setBaseAndExtent(p[0], a, p[0], b); if (vue.relache) vue.relache(e); }
+  });
+}
 // PDF : chaque page dessinée, avec sa couche de texte sélectionnable (pdf.js) ; on surligne les morceaux qui couvrent un passage
 async function afficherPdf(zone, doc, cibles, couleur, lisible) {
   const octets = await K.contenuDocument(doc.id);
@@ -194,10 +245,6 @@ async function afficherPdf(zone, doc, cibles, couleur, lisible) {
     if (!lisible) continue;
     const contenu = await page.getTextContent(), tl = new pdfjs.TextLayer({ textContentSource: contenu, container: couche, viewport: vp });
     await tl.render();
-    // Fin de couche (comme dans la visionneuse de pdf.js) : la sélection à la souris ne saute pas au début de la page
-    const fin = document.createElement("div"); fin.className = "endOfContent"; couche.append(fin);
-    couche.addEventListener("mousedown", () => couche.classList.add("selecting"));
-    document.addEventListener("mouseup", () => couche.classList.remove("selecting"));
     // Même assemblage du texte que pour la vérification : une espace quand la ligne change
     const items = contenu.items.filter((it) => "str" in it), divs = tl.textDivs;
     items.forEach((it, k) => {
@@ -211,7 +258,8 @@ async function afficherPdf(zone, doc, cibles, couleur, lisible) {
   const parDiv = new Map();
   for (const c of cibles(plein)) for (const mo of morceaux) if (mo.b > c.a && mo.a < c.b) { const l = parDiv.get(mo.div) || []; if (!l.includes(c.k)) l.push(c.k); parDiv.set(mo.div, l); }
   for (const [div, ks] of parDiv) { div.dataset.hl = ks.join("|"); peindre(div, ks, couleur); }
-  return {
+  const vue = {
+    pdf: true,
     plein,
     // Position de la sélection dans le texte : premier et dernier morceau sélectionnés, et décalage dans chacun
     ancre(r) {
@@ -222,4 +270,6 @@ async function afficherPdf(zone, doc, cibles, couleur, lisible) {
       return b > a ? { a, b } : null;
     },
   };
+  if (lisible) activerSelection(zone, morceaux, vue);
+  return vue;
 }
