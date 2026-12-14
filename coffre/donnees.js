@@ -96,6 +96,8 @@ class Donnees {
   modifierDocument(id, meta) {
     const doc = this.d.documents.find((x) => x.id === id); if (!doc) throw new Error("Document introuvable.");
     for (const k of ["categorie", "sous", "titre", "date", "echeance", "note", "restreint", "piece"]) if (k in meta) doc[k] = k === "restreint" ? !!meta[k] : String(meta[k] || "");
+    // Résultat de la dernière vérification du contenu (points trouvés ou non, version des règles)
+    if ("verif" in meta) doc.verif = meta.verif && typeof meta.verif === "object" ? JSON.parse(JSON.stringify(meta.verif)) : null;
     this._noter(`Document modifié : ${doc.titre}`); this._ecrire(); return doc;
   }
   supprimerDocument(id) {

@@ -1,7 +1,7 @@
 {
   "name": "coffre",
   "productName": "Coffre",
-  "version": "2.1.3",
+  "version": "2.2.0",
   "description": "Logiciel de bureau des associations : documents chiffrés, conformité, registre de sécurité, actes et reçus, sauvegarde et tableaux de bord des outils en ligne",
   "main": "main.js",
   "author": "waqf-dev",
@@ -20,7 +20,10 @@
       "preload.js",
       "coffre/**",
       "ui/**",
-      "icones/**"
+      "icones/**",
+      "!node_modules/pdfjs-dist/**/*.map",
+      "!node_modules/pdfjs-dist/{web,types,image_decoders}/**",
+      "!node_modules/pdfjs-dist/build/**"
     ],
     "win": {
       "target": "nsis",
@@ -58,6 +61,7 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
+    "pdfjs-dist": "^4.10.38",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

@@ -63,12 +63,13 @@
   function etat(D) {
     const s = situation(D), docs = D.documents || [];
     return PIECES.filter((p) => !p.si || p.si(s)).map((p) => {
-      const l = docs.filter((d) => d.piece === p.id).sort((x, y) => (y.date || y.ajoute_le).localeCompare(x.date || x.ajoute_le));
+      const l = docs.filter((d) => d.piece === p.id).sort((x, y) => (y.date || y.ajoute_le).localeCompare(x.date || x.ajoute_le) || String(y.ajoute_le).localeCompare(String(x.ajoute_le)));
       const d = l[0];
       let e = "manquant", detail = p.n === "obl" ? "Manquant" : "Non fourni";
       if (d) {
-        const ref = d.date || d.ajoute_le.slice(0, 10), mois = (Date.now() - new Date(ref + "T12:00:00")) / (30.44 * 864e5);
-        if (p.val && mois > p.val) { e = "perime"; detail = `À renouveler (du ${dateFr(ref)})`; } else { e = "ok"; detail = `${d.date ? "Du " + dateFr(d.date) : "Ajouté le " + dateFr(ref)}${l.length > 1 ? ` · ${l.length} versions` : ""}`; }
+        // Échéance : celle indiquée sur le document, sinon date + durée de validité de la pièce
+        const ref = d.date || d.ajoute_le.slice(0, 10), ech = d.echeance || (p.val ? RG.ajoutMois(ref, p.val) : "");
+        if (ech && ech < auj()) { e = "perime"; detail = `À renouveler (échéance du ${dateFr(ech)})`; } else { e = "ok"; detail = `${d.date ? "Du " + dateFr(d.date) : "Ajouté le " + dateFr(ref)}${l.length > 1 ? ` · ${l.length} versions` : ""}`; }
       }
       const feu = e === "ok" ? "ok" : e === "perime" ? "warn" : p.n === "obl" ? "bad" : "neu";
       return { ...p, doc: d, nb: l.length, etat: e, feu, detail };

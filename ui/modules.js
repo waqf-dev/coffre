@@ -21,7 +21,7 @@
     const groupes = CATS.map(([c, n]) => [c, n, vis.filter((p) => p.cat === c)]).filter((g) => g[2].length);
     const bouton = (p) => {
       const b = [];
-      if (p.doc) b.push(`<button class="btn sm" data-pouv="${p.doc.id}">Ouvrir</button>`);
+      if (p.doc) b.push(`<button class="btn sm" data-pouv="${p.doc.id}">Ouvrir</button>`, `<button class="btn sm" data-pmodif="${p.doc.id}">Modifier</button>`, `<button class="btn sm" data-pver="${p.doc.id}">Vérifier</button>`);
       if (p.modele) b.push(`<button class="btn sm ${p.etat === "ok" ? "" : "p"}" data-pmod="${p.id}">${p.modele.startsWith("page:") ? "Ouvrir le module" : p.etat === "ok" ? "Refaire" : "Compléter le doc"}</button>`);
       b.push(`<button class="btn sm ${p.modele || p.etat === "ok" ? "" : "p"}" data-paj="${p.id}">${p.etat === "ok" ? "Nouvelle version" : "Ajouter le fichier"}</button>`);
       return b.join(" ");
@@ -29,11 +29,43 @@
     return `<div class="card" style="margin-bottom:14px"><div class="row"><h3 class="grow" style="margin:0">Pièces du dossier</h3>
         <span class="pill ${manquantes.length ? "bad" : "ok"}">${manquantes.length ? manquantes.length + " obligatoire(s) manquante(s) ou à renouveler" : "Toutes les pièces obligatoires sont là"}</span>
         <button class="btn sm" id="pc-pli">${FD.ouvert ? "Replier" : "Déplier"}</button></div>
-      ${FD.ouvert ? `<p class="small muted" style="margin:6px 0 8px">Votre situation (la liste s'adapte) :</p><div class="chips">${PC.SITUATIONS.map(([k, l]) => `<button class="chip ${sit[k] ? "on" : ""}" data-sit="${k}">${sit[k] ? "✓ " : ""}${esc(l)}</button>`).join("")}</div>
+      ${FD.ouvert ? `<p class="small muted" style="margin:6px 0 0">« Vérifier » lit le document (PDF ou Word) et y cherche les mentions attendues, la date et l'échéance. Règles à jour au ${esc(RG.dateFr(PC.MAJ_REGLES))}, sous réserve de validation par un professionnel.</p><p class="small muted" style="margin:6px 0 8px">Votre situation (la liste s'adapte) :</p><div class="chips">${PC.SITUATIONS.map(([k, l]) => `<button class="chip ${sit[k] ? "on" : ""}" data-sit="${k}">${sit[k] ? "✓ " : ""}${esc(l)}</button>`).join("")}</div>
       <div class="chips" style="margin-top:12px">${[["toutes", `Toutes (${E.length})`], ["manquantes", `Obligatoires manquantes (${manquantes.length})`], ["conseil", `Conseillées non fournies (${conseil.length})`]].map(([k, l]) => `<button class="chip ${FD.vue === k ? "on" : ""}" data-vue="${k}">${esc(l)}</button>`).join("")}</div>
       ${groupes.map(([c, n, l]) => `<h3 style="margin:16px 0 6px;font-size:14px" class="muted">${c} ${esc(n)}</h3><div class="todo">${l.map((p) => `<div><span class="feu ${p.feu}" title="${esc(p.detail)}"></span>
-        <div><b>${esc(p.t)}</b> <span class="pill ${p.n === "obl" ? "bad" : "neu"}" style="${p.n === "obl" ? "" : ""}">${p.n === "obl" ? "Obligatoire" : "Conseillé"}</span><br><span class="small ${p.etat === "ok" ? "" : "muted"}">${esc(p.detail)}${p.aide ? " · " + esc(p.aide) : ""}</span></div>
+        <div><b>${esc(p.t)}</b> <span class="pill ${p.n === "obl" ? "bad" : "neu"}" style="${p.n === "obl" ? "" : ""}">${p.n === "obl" ? "Obligatoire" : "Conseillé"}</span><br><span class="small ${p.etat === "ok" ? "" : "muted"}">${esc(p.detail)}${p.aide ? " · " + esc(p.aide) : ""}</span>${ligneDates(p)}</div>
         <span class="row" style="justify-content:flex-end">${bouton(p)}</span></div>`).join("")}</div>`).join("") || '<p class="muted small" style="margin-top:10px">Rien à afficher avec ce filtre.</p>'}` : ""}</div>`;
+  }
+  // Sous chaque pièce : date du document, échéance (calculée ou « illimitée ») et résultat de la vérification du contenu
+  function ligneDates(p) {
+    const e = PC.echeanceTexte(p, p.doc), r = p.doc ? PC.resume(p.doc.verif) : null, info = PC.infoDate(p.id);
+    const date = p.doc ? (p.doc.date ? "" : `<span class="pill warn">Date du document non indiquée</span> `) : `<span class="muted">Date à indiquer : ${esc(info.dl)}</span> · `;
+    return `<br><span class="small">${date}<span class="muted">${esc(e.t)}</span>${r ? ` <span class="pill ${r.c}">${esc(r.t)}</span>` : ""}</span>`;
+  }
+  // Lit le texte du document, vérifie les mentions attendues, complète la date et l'échéance si elles manquent, enregistre le résultat
+  async function verifierDoc(doc, montrer = true) {
+    const p = PC.PIECES.find((x) => x.id === doc.piece); if (!p) return null;
+    let lu; try { lu = await K.texteDocument(doc.id); } catch (e) { lu = { lisible: false, raison: "erreur" }; }
+    const v = PC.verifier(p, lu, PC.situation(S.D)), maj = { verif: v }, faits = [];
+    if (!doc.date && v.date) { maj.date = v.date; faits.push(`date du document trouvée : ${RG.dateFr(v.date)}`); }
+    const date = maj.date || doc.date;
+    if (!doc.echeance) { const ech = v.fin || PC.echeanceAuto(p, date); if (ech) { maj.echeance = ech; faits.push(`échéance ${v.fin ? "trouvée" : "calculée"} : ${RG.dateFr(ech)}`); } }
+    await K.modifierDocument(doc.id, maj); await U.rechargerDonnees();
+    if (montrer) fenetreVerif({ ...doc, ...maj }, p, v, faits);
+    return { v, faits };
+  }
+  function fenetreVerif(doc, p, v, faits) {
+    const e = PC.echeanceTexte(p, doc);
+    U.aller("documents");
+    const f = feuille(`<h2>Vérification : ${esc(p.t)}</h2><p class="small muted">${esc(doc.nom || doc.titre)}</p>
+      ${faits.length ? `<p class="small"><span class="pill ok">Complété automatiquement</span> ${esc(faits.join(" ; "))}. Corrigez avec « Modifier » si besoin.</p>` : ""}
+      <div class="lignes" style="margin:8px 0">
+        <div><span>Date du document (${esc(PC.infoDate(p.id).dl)})</span><span>${doc.date ? `<b>${esc(RG.dateFr(doc.date))}</b>` : '<span class="pill warn">non trouvée</span>'}</span></div>
+        <div><span>Échéance</span><span>${esc(e.t.replace(/^Échéance : /, ""))}</span></div></div>
+      ${!v.lisible ? `<p class="small"><span class="pill warn">Contenu non vérifiable</span> ${v.raison === "format" ? "Ce format ne se lit pas automatiquement (photo, Excel…). Enregistrez le document en PDF ou Word pour le vérifier." : "Aucun texte lisible : le document est sans doute scanné. Vérifiez-le à la main, ou ajoutez la version PDF d'origine (non scannée)."}</p>`
+        : `<h3 style="margin:14px 0 6px">Mentions recherchées</h3><div class="todo">${v.points.map((x) => `<div><span class="feu ${x.ok ? "ok" : x.obl ? "bad" : "warn"}"></span><div><b>${esc(x.t)}</b> <span class="pill ${x.obl ? "bad" : "neu"}">${x.obl ? "Attendu" : "Conseillé"}</span> ${x.ok ? '<span class="pill ok">Trouvé</span>' : '<span class="pill warn">Non trouvé</span>'}${x.aide ? `<br><span class="small muted">${esc(x.aide)}</span>` : ""}</div><span></span></div>`).join("")}</div>`}
+      <p class="small muted" style="margin-top:12px">⚖️ ${esc(PC.RESERVE)}</p>
+      <div class="pied"><button class="btn" id="vf-mod">Modifier la date ou l'échéance</button><span class="grow"></span><button class="btn p" data-fermer>Fermer</button></div>`);
+    $("#vf-mod").onclick = () => { f.fermer(); fiche(S.D.documents.find((d) => d.id === doc.id)); };
   }
   function brancherPieces(m, D) {
     const E = PC.etat(D);
@@ -42,6 +74,8 @@
     $$("[data-sit]", m).forEach((b) => (b.onclick = async () => { const sit = PC.situation(S.D), k = b.dataset.sit;
       await U.enregistrer("asso", { ...S.D.asso, profil: { ...(S.D.asso.profil || {}), [k]: !sit[k] } }, "Situation de l'association modifiée"); U.aller("documents"); }));
     $$("[data-pouv]", m).forEach((b) => (b.onclick = () => K.ouvrirDocument(b.dataset.pouv).catch(erreur)));
+    $$("[data-pmodif]", m).forEach((b) => (b.onclick = () => fiche(D.documents.find((d) => d.id === b.dataset.pmodif))));
+    $$("[data-pver]", m).forEach((b) => (b.onclick = async () => { b.disabled = true; b.textContent = "Lecture…"; try { await verifierDoc(D.documents.find((d) => d.id === b.dataset.pver)); } catch (e) { erreur(e); U.aller("documents"); } }));
     $$("[data-pmod]", m).forEach((b) => (b.onclick = () => { const p = E.find((x) => x.id === b.dataset.pmod);
       if (p.modele.startsWith("page:")) return U.aller(p.modele.slice(5)); S.MODELE = { id: p.modele, piece: p.id }; U.aller("modele"); }));
     $$("[data-paj]", m).forEach((b) => (b.onclick = () => { const p = E.find((x) => x.id === b.dataset.paj);
@@ -92,22 +126,40 @@
       <div><label class="f">Sous-dossier</label><select id="df-sous"></select></div></div>
       ${doc || nouveau || nbFichiers === 1 ? `<label class="f">Titre</label><input type="text" id="df-titre" value="${esc(d.titre)}" placeholder="${doc ? "" : "laisser vide : nom du fichier"}">` : '<p class="small muted">Le titre de chaque document sera le nom du fichier (modifiable ensuite).</p>'}
       <div class="f2"><div><label class="f">Date du document</label><input type="date" id="df-date" value="${esc(d.date)}"></div><div><label class="f">Échéance (fin de validité, renouvellement)</label><input type="date" id="df-ech" value="${esc(d.echeance)}"></div></div>
+      <p class="small muted" id="df-aide" style="margin:4px 0 0"></p>
       <label class="f">Note</label><input type="text" id="df-note" value="${esc(d.note)}">
       <label class="check"><input type="checkbox" id="df-res" ${d.restreint ? "checked" : ""}> Accès restreint (exclu des archives sauf demande explicite)</label>
-      <div id="df-m"></div><div class="pied">${doc ? '<button class="btn d" id="df-sup">Supprimer</button><button class="btn" id="df-sous-enr">Enregistrer une copie…</button>' : ""}<span class="grow"></span><button class="btn" data-fermer>Annuler</button><button class="btn p" id="df-ok">${doc ? "Enregistrer" : nbFichiers ? "Ranger" : "Choisir les fichiers…"}</button></div>`);
+      <div id="df-m"></div><div class="pied">${doc ? `<button class="btn d" id="df-sup">Supprimer</button><button class="btn" id="df-sous-enr">Enregistrer une copie…</button>${d.piece ? '<button class="btn" id="df-ver">Vérifier le contenu</button>' : ""}` : ""}<span class="grow"></span><button class="btn" data-fermer>Annuler</button><button class="btn p" id="df-ok">${doc ? "Enregistrer" : nbFichiers ? "Ranger" : "Choisir les fichiers…"}</button></div>`);
     const remplir = () => { const c = CATS.find((x) => x[0] === $("#df-cat").value); $("#df-sous").innerHTML = ['', ...c[2]].map((s) => `<option ${s === d.sous ? "selected" : ""}>${esc(s)}</option>`).join(""); };
     $("#df-cat").onchange = () => { remplir(); if ($("#df-cat").value === "10") $("#df-res").checked = true; }; remplir();
     $("#df-piece").onchange = () => { const p = pieces.find((x) => x.id === $("#df-piece").value); if (!p) return; d.sous = p.sous; $("#df-cat").value = p.cat; remplir(); const t = $("#df-titre"); if (t && !t.value) t.value = p.t; };
+    // Aide sur les dates selon la pièce ; l'échéance suit la date tant qu'elle n'a pas été saisie à la main
+    const pDe = (id) => pieces.find((x) => x.id === id);
+    let echAuto = !d.echeance || (!!pDe(d.piece) && d.echeance === PC.echeanceAuto(pDe(d.piece), d.date));
+    const aide = () => {
+      const p = pDe($("#df-piece").value), A = $("#df-aide");
+      if (!p) { A.textContent = ""; return; }
+      const info = PC.infoDate(p.id), date = $("#df-date").value;
+      if (echAuto) $("#df-ech").value = PC.echeanceAuto(p, date);
+      A.textContent = `Date : ${info.dl}${doc ? "" : " — laissez vide : le logiciel la cherchera dans le document"}. ${p.val ? `Échéance : ${PC.duree(p.val)} après cette date, calculée automatiquement${p.id === "assurance" ? " (ou fin de période lue sur l'attestation)" : ""}.` : `Échéance : ${info.ech || "illimitée"} — rien à saisir.`}${doc ? "" : " Le contenu est vérifié automatiquement après l'ajout (PDF ou Word)."}`;
+    };
+    $("#df-date").oninput = aide; $("#df-ech").oninput = () => { echAuto = !$("#df-ech").value; };
+    const piecePrec = $("#df-piece").onchange; $("#df-piece").onchange = () => { piecePrec && piecePrec(); aide(); }; aide();
     const meta = () => ({ piece: $("#df-piece").value, categorie: $("#df-cat").value, sous: $("#df-sous").value, titre: $("#df-titre") ? $("#df-titre").value.trim() : "", date: $("#df-date").value, echeance: $("#df-ech").value, note: $("#df-note").value.trim(), restreint: $("#df-res").checked });
     $("#df-ok").onclick = async () => {
       try {
         if (doc) { const mt = meta(); if (!mt.titre) mt.titre = doc.titre; await K.modifierDocument(doc.id, mt); }
-        else { const mt = meta(); if (!mt.titre) delete mt.titre; const r = await ajouter(mt); if (!r || !r.length) return; toast(`${r.length} document(s) rangé(s), chiffré(s)`); }
+        else {
+          const mt = meta(); if (!mt.titre) delete mt.titre; const r = await ajouter(mt); if (!r || !r.length) return; toast(`${r.length} document(s) rangé(s), chiffré(s)`);
+          // Pièce du dossier : contenu vérifié et date retrouvée dans le document (un seul fichier : le résultat s'affiche)
+          if (mt.piece) { f.fermer(); await U.rechargerDonnees(); for (const x of r) await verifierDoc(x, r.length === 1).catch(() => null); if (r.length > 1) U.aller("documents"); return; }
+        }
         f.fermer(); await U.rechargerDonnees(); U.aller("documents");
       } catch (e) { msg($("#df-m"), e.message); }
     };
     if (doc) {
       $("#df-sup").onclick = async () => { f.fermer(); if (await demander(`Supprimer « ${doc.titre} » du Coffre ? La copie chiffrée est effacée (votre fichier d'origine, s'il existe encore, n'est pas touché).`, "Supprimer")) { await K.supprimerDocument(doc.id); await U.rechargerDonnees(); U.aller("documents"); } };
+      if ($("#df-ver")) $("#df-ver").onclick = async () => { f.fermer(); await verifierDoc(doc).catch(erreur); };
       $("#df-sous-enr").onclick = () => K.enregistrerDocumentSous(doc.id).then((p) => p && toast("Copie enregistrée")).catch(erreur);
     }
   }

@@ -10,6 +10,7 @@ const { OUTILS } = require("./coffre/outils");
 const { exporter } = require("./coffre/export");
 const { exporterArchive, CATEGORIES, PROFILS } = require("./coffre/archive");
 const MAJ = require("./coffre/miseajour");
+const { extraireTexte } = require("./coffre/texte");
 
 const REGLAGES = path.join(app.getPath("userData"), "emplacement.json");
 const racineParDefaut = () => process.env.COFFRE_RACINE || path.join(app.getPath("documents"), "Coffre");
@@ -117,6 +118,8 @@ ipcMain.handle("ajouterDocuments", R(async (meta) => {
 ipcMain.handle("ajouterFichiers", R((chemins, meta) => { const D = exiger(); return (chemins || []).filter((p) => typeof p === "string" && fs.existsSync(p) && fs.statSync(p).isFile()).map((p) => D.ajouterDocument(p, meta)); }));
 ipcMain.handle("modifierDocument", R((id, meta) => exiger().modifierDocument(id, meta)));
 ipcMain.handle("supprimerDocument", R((id) => exiger().supprimerDocument(id)));
+// Texte du document (PDF, Word…), lu en mémoire pour la vérification : rien n'est écrit en clair sur le disque
+ipcMain.handle("texteDocument", R(async (id) => { const { doc, contenu } = exiger().lireDocument(id); return extraireTexte(contenu, doc.nom); }));
 // Ouvrir : copie EN CLAIR dans un dossier temporaire, effacée à la fermeture du logiciel
 const TEMP = path.join(os.tmpdir(), "coffre-ouverts-" + process.pid);
 app.on("will-quit", () => { try { fs.rmSync(TEMP, { recursive: true, force: true }); } catch (e) { /* rien */ } });

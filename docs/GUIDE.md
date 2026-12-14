@@ -77,6 +77,18 @@ une **date** et, si le document expire (assurance, bail, contrat, qualité cultu
 30 jours avant. Les fichiers sont **chiffrés** dans le Coffre ; vos originaux ne sont pas modifiés (vous pouvez les supprimer ensuite).
 **Ouvrir** crée une copie lisible temporaire, effacée à la fermeture du logiciel. **Accès restreint** : pièces d'identité, signatures… exclues des archives sauf demande.
 
+**Pièces du dossier** : sous chaque pièce, le logiciel indique ce que représente la **date** (ex. date d'adoption en AG pour les statuts)
+et l'**échéance** : calculée automatiquement (ex. 5 ans pour la déclaration de qualité cultuelle, 12 mois pour l'assurance) ou
+**illimitée** quand la pièce n'expire pas (statuts, récépissé…). Rien à saisir : laissez la date vide, le logiciel la cherche dans le document.
+**Modifier** corrige la date ou l'échéance sans rajouter le fichier.
+
+**Vérifier** (et automatiquement à chaque ajout) : le logiciel lit le texte du document (PDF ou Word ; un scan sans texte ne peut pas être lu)
+et cherche les mentions attendues. Pour les statuts d'une association cultuelle : loi de 1905, objet exclusivement cultuel, circonscription
+religieuse, au moins 7 membres majeurs, rôle de l'assemblée (adhésions, modification des statuts, cession des immeubles, ministre du culte),
+approbation annuelle des comptes, ressources… Chaque point est marqué « Trouvé » ou « Non trouvé », avec l'explication.
+C'est une aide : elle repère la présence des mentions, pas leur rédaction. Les règles sont datées (date affichée) et le résultat reste
+**sous réserve de validation par un professionnel** (juriste, avocat, expert-comptable).
+
 ## 7. Conformité
 
 Répondez aux questions (oui / non / je ne sais pas, dates), puis **Enregistrer le diagnostic**. Chaque domaine passe en vert, orange ou rouge

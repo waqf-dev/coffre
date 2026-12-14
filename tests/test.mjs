@@ -227,6 +227,32 @@ console.log('\nDonnées locales et archive')
   fs.rmSync(R, { recursive: true, force: true }); fs.rmSync(cible, { recursive: true, force: true })
 }
 
+// ---------------------------------------------------------------- Lecture du texte des documents et vérification des pièces
+{
+  const { extraireTexte } = require('../coffre/texte.js')
+  // PDF minimal écrit à la main (une page, police standard)
+  const flux = 'BT /F1 11 Tf 60 760 Td 14 TL (Statuts de l association Essai, association cultuelle) Tj T* (adoptes par l assemblee generale du 15/06/2024,) Tj T* (loi du 9 decembre 1905, objet exclusif l exercice du culte,) Tj T* (siege et circonscription religieuse a Ville Exemple.) Tj ET'
+  const objets = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${flux.length} >>\nstream\n${flux}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
+  let pdf = '%PDF-1.4\n'; const pos = []
+  objets.forEach((o, i) => { pos.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n` })
+  const xref = pdf.length
+  pdf += `xref\n0 ${objets.length + 1}\n0000000000 65535 f \n${pos.map((p) => String(p).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objets.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`
+  await ok('texte d\'un PDF : lu, date retrouvable', async () => { const r = await extraireTexte(Buffer.from(pdf, 'latin1'), 'statuts.pdf'); const bon = r.lisible && r.texte.includes('15/06/2024') && r.pages === 1; if (!bon) console.log(r); return bon })
+  await ok('image (scan) : signalée comme non lisible', async () => { const r = await extraireTexte(Buffer.from([0xff, 0xd8, 0xff]), 'scan.jpg'); return !r.lisible && r.raison === 'format' })
+  // Règles de vérification (ui/regles.js, pieces.js, verif.js) chargées comme dans la fenêtre
+  const vm = await import('node:vm')
+  const win = { crypto: globalThis.crypto }; const ctx = vm.createContext({ window: win, document: {}, console, Intl, Date, URL })
+  for (const f of ['regles.js', 'pieces.js', 'verif.js']) vm.runInContext(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui', f), 'utf8'), ctx)
+  const P = win.PIECES, statuts = P.PIECES.find((p) => p.id === 'statuts'), sit = { cultuelle: true }
+  const complet = "Association cultuelle régie par la loi du 9 décembre 1905. Il est fondé une association dénommée Essai. Article 2 - Objet : l'association a pour objet exclusif l'exercice du culte. Le siège est fixé à Ville. La circonscription religieuse est Ville. Elle se compose de membres majeurs, au nombre de sept au moins, domiciliés ou résidant dans la circonscription religieuse. L'adhésion de tout nouveau membre est décidée par l'assemblée générale. L'assemblée générale décide de toute modification des statuts et de la cession de tout bien immobilier, et du recrutement d'un ministre du culte. L'assemblée générale se réunit chaque année et approuve les comptes. Les ressources comprennent les cotisations et les quêtes. Elle tient des comptes annuels (bilan, compte de résultat) et un état inventorié de ses biens. En cas de dissolution, l'actif est attribué à une association cultuelle. Statuts adoptés par l'assemblée générale du 15 juin 2024."
+  await ok('statuts complets : toutes les mentions trouvées, date d\'adoption retrouvée', () => { const v = P.verifier(statuts, { lisible: true, texte: complet }, sit); return v.manque === 0 && v.ok === v.points.length && v.date === '2024-06-15' })
+  await ok('statuts sans le nombre minimal de membres : signalé', () => { const v = P.verifier(statuts, { lisible: true, texte: complet.replace('au nombre de sept au moins, ', '') }, sit); return v.manque === 1 && v.points.some((x) => !x.ok && /7 membres/.test(x.t)) })
+  await ok('association loi 1901 : pas de règles propres aux cultuelles', () => P.verifier(statuts, { lisible: true, texte: complet }, { cultuelle: false }).points.every((x) => !/1905|circonscription/.test(x.t)))
+  await ok('assurance : fin de période lue sur l\'attestation', () => { const r = P.finDePeriode('Responsabilité civile, garantie valable du 05/01/2026 au 05/01/2027.'); return r && r.fin === '2027-01-05' })
+  await ok('échéances : 5 ans pour la qualité cultuelle, illimitée pour les statuts', () => P.echeanceAuto(P.PIECES.find((p) => p.id === 'qualite'), '2026-03-01') === '2031-03-01' && P.echeanceAuto(statuts, '2024-06-15') === '' && /Illimitée/.test(P.echeanceTexte(statuts, null).t))
+}
+
 srv.close(); fs.rmSync(racine, { recursive: true, force: true })
 console.log(echecs ? `\n${echecs} ÉCHEC(S)` : '\nTous les tests passent.')
 process.exit(echecs ? 1 : 0)
