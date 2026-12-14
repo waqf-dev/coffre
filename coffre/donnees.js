@@ -12,7 +12,8 @@ const GARDER = 30;
 const VIDE = () => ({
   v: 1,
   asso: { nom: "", sigle: "", regime: "1905", rna: "", siret: "", adresse: "", code_postal: "", ville: "", email: "", tel: "", couleur: "#0b3b36",
-    president: "", tresorier: "", secretaire: "", exercice: "civil", qualite_cultuelle_le: "", signataire_recus: "" },
+    president: "", tresorier: "", secretaire: "", exercice: "civil", qualite_cultuelle_le: "", signataire_recus: "",
+    nom_usage: "", affiche_nom: "denomination", affiche_menu: "logo_nom", logo_fond: "blanc", accueil: "Assalamou Aleykoum" },
   diagnostic: { reponses: {}, le: null },
   erp: { niveaux: [], commission_derniere: "", controles: [], rondes: [] },
   recus: { liste: [] },

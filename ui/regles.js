@@ -221,7 +221,7 @@ ${opts.css || ""}</style><body><div class="p"><div class="en">${asso.logo ? `<im
       h1{font-size:40pt;line-height:1.05;margin:0 0 16mm;overflow-wrap:break-word} ul{list-style:none;padding:0;margin:0;font-size:22pt;line-height:1.35} li{margin:0 0 8mm;padding-left:14mm;position:relative}
       li:before{content:"";position:absolute;left:0;top:4mm;width:7mm;height:7mm;border-radius:50%;background:#fff;opacity:.85}
       .b{margin-top:auto;display:flex;align-items:center;gap:10px;font-size:13pt;border-top:2px solid #ffffff80;padding-top:6mm} .b img{height:16mm;background:#fff;border-radius:6px;padding:2px}</style>
-      <div class="a"><h1>${esc(af.t)}</h1><ul>${af.corps.map((x) => `<li>${rempl(x)}</li>`).join("")}</ul><div class="b">${a.logo ? `<img src="${a.logo}">` : ""}<span>${esc(a.nom || "")}${a.ville ? " · " + esc(a.ville) : ""}</span></div></div></html>`;
+      <div class="a"><h1>${esc(af.t)}</h1><ul>${af.corps.map((x) => `<li>${rempl(x)}</li>`).join("")}</ul><div class="b">${a.logo ? `<img src="${a.logo}">` : ""}<span>${esc((a.affiche_nom === "usage" && a.nom_usage) || (a.affiche_nom === "sigle" && a.sigle) || a.nom || "")}${a.ville ? " · " + esc(a.ville) : ""}</span></div></div></html>`;
   }
 
   function registreHtml(a, erp) {

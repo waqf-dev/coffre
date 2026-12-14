@@ -221,7 +221,7 @@
     m.innerHTML = `<h2>Affichage</h2><p class="sub">Affiches A4 aux couleurs de l'association, à imprimer</p>
       <div class="card" style="margin-bottom:14px"><div class="f3"><div><label class="f">Effectif (affiche capacité)</label><input type="text" id="af-ef" value="${esc(v.effectif)}"></div>
         <div><label class="f">Permanence</label><input type="text" id="af-pe" value="${esc(v.permanence)}"></div><div><label class="f">Contact</label><input type="text" id="af-co" value="${esc(v.contact)}"></div></div></div>
-      <div class="poster-grille">${RG.AFFICHES.map((x) => `<div class="poster"><div class="pv" style="background:${x.c}"><b>${esc(x.t)}</b><small>${esc(a.nom || "")}</small></div>
+      <div class="poster-grille">${RG.AFFICHES.map((x) => `<div class="poster"><div class="pv" style="background:${x.c}"><b>${esc(x.t)}</b><small>${esc(U.nomAffiche(a))}</small></div>
         <div class="ft"><span class="pill ${x.n === "Obligatoire" ? "bad" : "neu"}">${esc(x.n)}</span><button class="btn sm" data-af="${x.id}">PDF</button></div></div>`).join("")}</div>`;
     $$("[data-af]", m).forEach((b) => (b.onclick = () => { const x = RG.AFFICHES.find((y) => y.id === b.dataset.af);
       pdf(RG.afficheHtml(a, x, { effectif: $("#af-ef").value, permanence: $("#af-pe").value, contact: $("#af-co").value }), "Affiche " + x.t, { ranger: { categorie: "09", sous: "Affiches", titre: "Affiche — " + x.t, date: RG.auj() } }); }));

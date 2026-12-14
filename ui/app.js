@@ -32,7 +32,69 @@
   async function rechargerDonnees() { S.D = await K.donnees(); return S.D; }
   async function enregistrer(section, valeur, action) { await K.enregistrer(section, valeur, action); await rechargerDonnees(); menu(); }
 
-  window.U = { K, $, $$, esc, eur, quand, taille, msg, feuille, demander, toast, erreur, pdf, S, PAGES, enregistrer, rechargerDonnees, aller: (p) => aller(p), menu: () => menu() };
+
+  // ---------------------------------------------------------------- Couleurs de l'association
+  // Toute la palette se déduit de la couleur choisie : survol, texte lisible dessus (blanc ou foncé selon le contraste),
+  // liens assez foncés pour être lus sur blanc, et couleur d'accent prise sur la roue chromatique (voir palette()).
+  // Les fonds gris sont légèrement teintés de la même couleur.
+  const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const rgbHex = (r) => "#" + r.map((x) => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, "0")).join("");
+  const lum = (hx) => { const [r, g, b] = hexRgb(hx).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contraste = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  function rgbHsl(hx) {
+    const [r, g, b] = hexRgb(hx).map((v) => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    if (!d) return [0, 0, l];
+    const s = d / (1 - Math.abs(2 * l - 1)); let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [(h * 60 + 360) % 360, s, l];
+  }
+  function hsl(h, s, l) {
+    s = Math.max(0, Math.min(1, s)); l = Math.max(0, Math.min(1, l));
+    const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+    const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    return rgbHex([(r + m) * 255, (g + m) * 255, (b + m) * 255]);
+  }
+  const melange = (a, b, t) => { const x = hexRgb(a), y = hexRgb(b); return rgbHex(x.map((v, i) => v * t + y[i] * (1 - t))); };
+  const ENCRE = "#14201e";
+  function palette(c) {
+    if (!/^#[0-9a-f]{6}$/i.test(c || "")) c = "#0b3b36";
+    c = c.toLowerCase();
+    const [h, s, l] = rgbHsl(c), fonce = contraste("#ffffff", c) >= contraste(ENCRE, c);
+    const sur = fonce ? "#ffffff" : ENCRE;
+    let lien = c, k = 0; while (contraste(lien, "#ffffff") < 4.8 && k++ < 40) { const [a, b, m] = rgbHsl(lien); lien = hsl(a, b, m - 0.03); }
+    // Accent = couleur complémentaire (opposée sur la roue), sauf si elle tombe dans les rouges ou les verts,
+    // déjà réservés aux alertes et aux validations : on prend alors un or (39°).
+    let ha = (h + 180) % 360; if (s < 0.08 || ha >= 330 || ha <= 20 || (ha >= 85 && ha <= 160)) ha = 39;
+    const acc = hsl(ha, 0.82, 0.5), surAcc = contraste("#ffffff", acc) >= contraste(ENCRE, acc) ? "#ffffff" : ENCRE;
+    let accTxt = hsl(ha, 1, 0.3); k = 0; while (contraste(accTxt, hsl(ha, 1, 0.93)) < 4.8 && k++ < 30) { const [a, b, m] = rgbHsl(accTxt); accTxt = hsl(a, b, m - 0.03); }
+    const ts = Math.min(s, 0.25);
+    let t = 0.66, navMute = melange(sur, c, t); while (contraste(navMute, c) < 4.5 && t < 0.98) { t += 0.04; navMute = melange(sur, c, t); }
+    return {
+      "--c": c, "--c2": fonce ? hsl(h, s, l + 0.07) : hsl(h, s, l - 0.08), "--sur-c": sur,
+      "--nav-txt": melange(sur, c, 0.88), "--nav-mute": navMute, "--nav-ligne": sur + "26", "--nav-on": sur, "--nav-on-txt": fonce ? lien : c,
+      "--lien": lien, "--voile": lien + "80",
+      "--acc": acc, "--sur-acc": surAcc, "--acc-c": hsl(ha, 1, 0.93), "--acc-txt": accTxt,
+      "--bg": hsl(h, ts * 0.5, 0.94), "--soft": hsl(h, ts * 0.6, 0.97), "--line": hsl(h, ts * 0.5, 0.9),
+    };
+  }
+  function theme(c) {
+    const p = palette(c), r = document.documentElement.style;
+    for (const [k, v] of Object.entries(p)) r.setProperty(k, v);
+    try { localStorage.setItem("couleur", p["--c"]); } catch (e) { /* écran de verrouillage seulement */ }
+  }
+  try { const c = localStorage.getItem("couleur"); if (c) theme(c); } catch (e) { /* rien */ }
+  // Nom montré dans le logiciel et sur les affiches (les actes et reçus gardent la dénomination sociale)
+  const nomAffiche = (a) => (a.affiche_nom === "usage" && a.nom_usage) || (a.affiche_nom === "sigle" && a.sigle) || a.nom || "";
+
+  // ---------------------------------------------------------------- Dates : une année tapée sur 2 chiffres (25) devient 2025, pas 0025
+  document.addEventListener("focusout", (e) => {
+    const t = e.target; if (!t || t.type !== "date" || !t.value) return;
+    const m = t.value.match(/^(\d{4,6})-(\d\d)-(\d\d)$/); if (!m) return;
+    let y = Number(m[1]); if (y >= 100) return;
+    y += 2000; if (y > new Date().getFullYear() + 30) y -= 100;
+    t.value = `${y}-${m[2]}-${m[3]}`; t.dispatchEvent(new Event("input", { bubbles: true })); t.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
+  window.U = { K, $, $$, esc, eur, quand, taille, msg, feuille, demander, toast, erreur, pdf, S, PAGES, enregistrer, rechargerDonnees, aller: (p) => aller(p), menu: () => menu(), nomAffiche, palette };
 
   K.surProgression((p) => { const e = $("#prog"); if (!e) return; e.hidden = !p; if (p) e.textContent = `Sauvegarde… ${p.i}/${p.n} (${p.table})`; });
   K.surMaj(async () => { if (S.ETAT && S.ETAT.ouvert) { S.OUTILS = await K.outils(); if (S.PAGE === "accueil" || S.PAGE.startsWith("outil:")) aller(S.PAGE); } });
@@ -45,8 +107,8 @@
     if (!S.ETAT.ouvert) { $("#app").hidden = true; v.hidden = false; return S.ETAT.existe ? ecranDeverrouiller(v) : ecranCreer(v); }
     v.hidden = true; $("#app").hidden = false;
     S.OUTILS = await K.outils(); await rechargerDonnees();
-    document.title = (S.D.asso.nom || "Association") + " · Coffre";
-    if (/^#[0-9a-f]{6}$/i.test(S.D.asso.couleur || "")) document.documentElement.style.setProperty("--c", S.D.asso.couleur);
+    document.title = (nomAffiche(S.D.asso) || "Association") + " · Coffre";
+    theme(S.D.asso.couleur);
     aller(!S.D.asso.nom ? "reglages" : S.PAGE);
   }
   function ecranCreer(v) {
@@ -95,7 +157,8 @@
   function menu() {
     const a = S.D.asso, b = badges();
     const item = (p, l) => `<button data-p="${esc(p)}" class="${S.PAGE === p ? "on" : ""}"><span>${esc(l)}</span>${b[p] && b[p].n ? `<span class="n ${b[p].r ? "r" : ""}">${esc(b[p].n)}</span>` : ""}</button>`;
-    $("#nav").innerHTML = `<div class="asso">${a.logo ? `<img src="${a.logo}" alt="">` : ""}<div><b>${esc(a.nom || "Votre association")}</b><span>${esc({ 1905: "Association cultuelle (1905)", 1901: "Association loi 1901", mixte: "Associations 1905 et 1901" }[a.regime] || "")}</span></div></div>
+    const am = a.logo ? a.affiche_menu || "logo_nom" : "nom", img = a.logo && am !== "nom" ? `<img src="${a.logo}" alt="${esc(nomAffiche(a))}" class="${a.logo_fond === "aucun" ? "sans-fond" : ""}">` : "";
+    $("#nav").innerHTML = `<div class="asso ${am === "logo" ? "logo-seul" : ""}">${img}${am === "logo" ? "" : `<div><b>${esc(nomAffiche(a) || "Votre association")}</b><span>${esc({ 1905: "Association cultuelle (1905)", 1901: "Association loi 1901", mixte: "Associations 1905 et 1901" }[a.regime] || "")}</span></div>`}</div>
       ${item("accueil", "Accueil")}
       ${S.OUTILS.length ? '<div class="sep">Outils en ligne</div>' + S.OUTILS.map((o) => item("outil:" + o.id, o.nom)).join("") : ""}
       <div class="sep">Gestion</div>${item("documents", "Documents")}${item("conformite", "Conformité")}${item("securite", "Sécurité ERP")}${item("actes", "Actes et reçus")}${item("affichage", "Affichage")}
@@ -134,7 +197,7 @@
     let cot = null; const oc = S.OUTILS.find((o) => o.type === "cotisations");
     if (oc) { const c = await dernieres(oc); if (c) { const def = window.TABLEAUX.cotisations, ch = def.choix(c); if (ch.length) { const r = def.calcul(c, ch[0].id); cot = { o: oc, t: r.tuiles }; } } }
     const nbDocs = D.documents.length;
-    m.innerHTML = `<div class="entete"><div><h2>${esc(a.nom ? "Bonjour" : "Bienvenue")}</h2><p class="sub" style="margin:0">${new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · données de l'association chiffrées sur cet ordinateur</p></div></div>
+    m.innerHTML = `<div class="entete"><div><h2>${esc(a.accueil || "Assalamou Aleykoum")}</h2><p class="sub" style="margin:0">${new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · données de l'association chiffrées sur cet ordinateur</p></div></div>
       <div class="kpis">
         ${cot ? `<button class="kpi vert" data-go="outil:${cot.o.id}"><small>Adhérents à jour</small><b>${esc(cot.t[1][1])} / ${esc(cot.t[0][1])}</b><em>${esc(cot.t[2][1])} à relancer · ${esc(cot.t[3][1])}</em></button>` : ""}
         <button class="kpi ${dg.items.some((x) => x.etat === "bad") ? "rouge" : "vert"}" data-go="conformite"><small>Conformité</small><b>${dg.items.filter((x) => x.etat === "bad").length} rouge(s)</b><em>${dg.items.filter((x) => x.etat === "warn" || x.etat === "neu").length} à vérifier · ${D.diagnostic.le ? "diagnostic du " + new Date(D.diagnostic.le).toLocaleDateString("fr-FR") : "diagnostic jamais fait"}</em></button>
@@ -289,7 +352,7 @@
     S.OUTILS = await K.outils();
     m.innerHTML = `<h2>Réglages</h2><p class="sub">Fiche de l'association, applications liées, mises à jour, sécurité</p>
       <div class="card"><h3>Votre association</h3><p class="small muted">Ces informations remplissent les actes, les reçus, les affiches et les archives.</p>
-        <div class="f3"><div><label class="f">Nom</label><input type="text" id="a-nom" value="${esc(a.nom)}"></div><div><label class="f">Sigle</label><input type="text" id="a-sigle" value="${esc(a.sigle)}"></div>
+        <div class="f3"><div><label class="f">Dénomination sociale (statuts)</label><input type="text" id="a-nom" value="${esc(a.nom)}"></div><div><label class="f">Nom d'usage</label><input type="text" id="a-usage" value="${esc(a.nom_usage)}" placeholder="facultatif"></div><div><label class="f">Sigle</label><input type="text" id="a-sigle" value="${esc(a.sigle)}"></div>
         <div><label class="f">Régime</label><select id="a-regime"><option value="1905">Association cultuelle (loi 1905)</option><option value="1901" ${a.regime === "1901" ? "selected" : ""}>Association loi 1901</option><option value="mixte" ${a.regime === "mixte" ? "selected" : ""}>Deux associations (1905 + 1901)</option></select></div>
         <div><label class="f">N° RNA</label><input type="text" id="a-rna" value="${esc(a.rna)}" placeholder="W…"></div><div><label class="f">SIRET</label><input type="text" id="a-siret" value="${esc(a.siret)}"></div>
         <div><label class="f">Exercice comptable</label><select id="a-ex"><option value="civil">Année civile</option><option value="scolaire" ${a.exercice === "scolaire" ? "selected" : ""}>Septembre → août</option></select></div></div>
@@ -297,8 +360,14 @@
         <div><label class="f">Ville</label><input type="text" id="a-ville" value="${esc(a.ville)}"></div><div><label class="f">E-mail</label><input type="email" id="a-mail" value="${esc(a.email)}"></div><div><label class="f">Téléphone</label><input type="tel" id="a-tel" value="${esc(a.tel)}"></div>
         <div><label class="f">Président(e)</label><input type="text" id="a-pres" value="${esc(a.president)}"></div><div><label class="f">Trésorier(e)</label><input type="text" id="a-tres" value="${esc(a.tresorier)}"></div><div><label class="f">Secrétaire</label><input type="text" id="a-sec" value="${esc(a.secretaire)}"></div>
         <div><label class="f">Signataire des reçus fiscaux</label><input type="text" id="a-sig" value="${esc(a.signataire_recus)}" placeholder="ex. Le trésorier, …"></div>
-        <div><label class="f">Couleur</label><input type="color" id="a-coul" value="${esc(a.couleur || "#0b3b36")}" style="height:38px;width:100%"></div>
+        <div><label class="f">Couleur (le reste de la palette en découle)</label><input type="color" id="a-coul" value="${esc(a.couleur || "#0b3b36")}" style="height:38px;width:100%"></div>
         <div><label class="f">Logo (PNG ou JPG)</label><input type="file" id="a-logo" accept="image/png,image/jpeg"></div></div>
+        <h3 style="margin-top:16px">Affichage dans le logiciel</h3>
+        <div class="f3"><div><label class="f">Nom affiché</label><select id="a-affnom">${[["denomination", "Dénomination sociale"], ["usage", "Nom d'usage"], ["sigle", "Sigle"]].map(([k, l]) => `<option value="${k}" ${(a.affiche_nom || "denomination") === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+        <div><label class="f">En haut du menu</label><select id="a-affmenu">${[["logo_nom", "Logo et nom"], ["nom", "Nom seul"], ["logo", "Logo seul"]].map(([k, l]) => `<option value="${k}" ${(a.affiche_menu || "logo_nom") === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+        <div><label class="f">Fond du logo</label><select id="a-fond"><option value="blanc">Fond blanc</option><option value="aucun" ${a.logo_fond === "aucun" ? "selected" : ""}>Sans fond (logo transparent)</option></select></div>
+        <div style="grid-column:span 2"><label class="f">Message d'accueil</label><input type="text" id="a-accueil" list="a-accueils" value="${esc(a.accueil || "Assalamou Aleykoum")}"><datalist id="a-accueils"><option value="Assalamou Aleykoum"><option value="Salam"><option value="Bonjour"><option value="Bienvenue"></datalist></div>
+        <div><label class="f">Aperçu des couleurs</label><div class="row" id="a-apercu"></div></div></div>
         <div id="a-m"></div><div class="pied">${a.logo ? '<img src="' + a.logo + '" style="height:40px" alt=""><button class="btn sm" id="a-sansLogo">Retirer le logo</button>' : ""}<span class="grow"></span><button class="btn p" id="a-ok">Enregistrer</button></div></div>
 
       <div class="card" style="margin-top:14px"><h3>Applications liées</h3><p class="small muted">Choisissez les outils en ligne que votre association utilise. Chacun apparaît dans le menu avec son tableau de bord, une sauvegarde chiffrée par jour et un accès direct à son espace admin.</p>
@@ -316,16 +385,19 @@
         <p class="small muted">Tout est rechiffré (documents, sauvegardes) : cela peut prendre une minute. Les copies déjà faites sur clé USB gardent l'ancien mot de passe.</p><div id="r-msg"></div><button class="btn p" id="r-ok">Changer</button></div></div>
       <p class="small muted" style="margin-top:14px">Dossier : <code>${esc(S.ETAT.racine)}</code> · logiciel libre (AGPL v3) · aucune donnée n'est envoyée ailleurs que vers les sites de vos outils et la page des mises à jour (GitHub, désactivable ci-dessus).</p>`;
     let logo = a.logo || "";
+    const apercu = () => { const p = palette($("#a-coul").value); $("#a-apercu").innerHTML = [["--c", "--sur-c", "Principal"], ["--c2", "--sur-c", "Survol"], ["--acc", "--sur-acc", "Accent"], ["--acc-c", "--acc-txt", "Info"]]
+      .map(([f, t, l]) => `<span class="pill" style="background:${p[f]};color:${p[t]};border:1px solid ${p["--line"]}">${l}</span>`).join("") + `<span class="pill" style="color:${p["--lien"]}">Lien</span>`; };
+    apercu(); $("#a-coul").oninput = apercu;
     $("#a-logo").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { logo = await reduire(f); toast("Logo prêt : cliquez Enregistrer"); } catch (x) { erreur(x); } };
     const sl = $("#a-sansLogo"); if (sl) sl.onclick = () => { logo = ""; toast("Logo retiré : cliquez Enregistrer"); };
     $("#a-ok").onclick = async () => {
       const v = (id) => $(id).value.trim();
       if (!v("#a-nom")) return msg($("#a-m"), "Le nom est obligatoire.");
       try {
-        await enregistrer("asso", { ...a, nom: v("#a-nom"), sigle: v("#a-sigle"), regime: v("#a-regime"), rna: v("#a-rna"), siret: v("#a-siret"), exercice: v("#a-ex"), adresse: v("#a-adr"), code_postal: v("#a-cp"), ville: v("#a-ville"),
+        await enregistrer("asso", { ...a, nom: v("#a-nom"), nom_usage: v("#a-usage"), sigle: v("#a-sigle"), affiche_nom: v("#a-affnom"), affiche_menu: v("#a-affmenu"), logo_fond: v("#a-fond"), accueil: v("#a-accueil") || "Assalamou Aleykoum", regime: v("#a-regime"), rna: v("#a-rna"), siret: v("#a-siret"), exercice: v("#a-ex"), adresse: v("#a-adr"), code_postal: v("#a-cp"), ville: v("#a-ville"),
           email: v("#a-mail"), tel: v("#a-tel"), president: v("#a-pres"), tresorier: v("#a-tres"), secretaire: v("#a-sec"), signataire_recus: v("#a-sig"), couleur: v("#a-coul"), logo }, "Fiche de l'association modifiée");
       } catch (e) { return msg($("#a-m"), e.message); }
-      document.documentElement.style.setProperty("--c", S.D.asso.couleur || "#0b3b36"); document.title = S.D.asso.nom + " · Coffre"; toast("Enregistré"); aller("reglages");
+      theme(S.D.asso.couleur); document.title = nomAffiche(S.D.asso) + " · Coffre"; menu(); toast("Enregistré"); aller("reglages");
     };
     $$("[data-lier]", m).forEach((b) => (b.onclick = () => lier(b.dataset.lier)));
     $$("[data-go]", m).forEach((b) => (b.onclick = () => aller(b.dataset.go)));
