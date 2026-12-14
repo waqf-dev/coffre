@@ -291,14 +291,23 @@
       <div><span class="feu neu"></span><span>Connexion du logiciel (lecture pour les sauvegardes)</span><button class="btn sm" id="m-co">${o.connecte ? "Reconnecter" : "Se connecter"}</button></div>
       <div><span class="feu neu"></span><span>Oublier la connexion de l'espace admin sur cet ordinateur</span><button class="btn sm" id="m-oubli">Oublier</button></div>
       <div><span class="feu neu"></span><span>Renommer</span><button class="btn sm" id="m-nom">Renommer</button></div>
-      <div><span class="feu bad"></span><span>Retirer cet outil du logiciel (ses sauvegardes restent dans le dossier)</span><button class="btn sm d" id="m-ret">Retirer</button></div></div>
+      <div><span class="feu bad"></span><span>Supprimer ce profil lié (ses sauvegardes restent dans le dossier)</span><button class="btn sm d" id="m-ret">Supprimer</button></div></div>
       <div class="pied"><span class="grow"></span><button class="btn" data-fermer>Fermer</button></div>`);
     $("#m-site", f.corps).onclick = () => { f.fermer(); adresseSite(o); };
     $("#m-co", f.corps).onclick = () => { f.fermer(); connecter(o); };
     $("#m-oubli", f.corps).onclick = async () => { await K.oublierConnexionAdmin(o.id); f.fermer(); toast("Connexion de l'espace admin oubliée sur cet ordinateur"); };
     $("#m-nom", f.corps).onclick = () => { const g = feuille(`<h2>Renommer</h2><input type="text" id="rn" value="${esc(o.nom)}" maxlength="60"><div id="rn-m"></div><div class="pied"><button class="btn" data-fermer>Annuler</button><span class="grow"></span><button class="btn p" id="rn-ok">Enregistrer</button></div>`);
       $("#rn-ok", g.corps).onclick = async () => { try { await K.modifierOutil(o.id, { nom: $("#rn").value }); g.fermer(); S.OUTILS = await K.outils(); aller("outil:" + o.id); } catch (e) { msg($("#rn-m"), e.message); } }; };
-    $("#m-ret", f.corps).onclick = async () => { f.fermer(); if (await demander(`Retirer « ${o.nom} » ? Ses sauvegardes déjà faites restent dans le dossier.`, "Retirer")) { await K.retirerOutil(o.id); S.OUTILS = await K.outils(); aller("accueil"); } };
+    $("#m-ret", f.corps).onclick = () => { f.fermer(); supprimerOutil(o, "accueil"); };
+  }
+  // Supprimer un profil lié : confirmation, puis retrait de la liaison et de la connexion admin gardée sur cet ordinateur.
+  // Les sauvegardes déjà faites restent dans le dossier du coffre (rien n'est effacé sur le site de l'outil).
+  async function supprimerOutil(o, apres = "reglages") {
+    if (!o) return;
+    if (!(await demander(`Supprimer le profil lié « ${o.nom} » ?
+
+Le logiciel ne sauvegardera plus cet outil et oubliera sa connexion sur cet ordinateur. Les sauvegardes déjà faites restent dans le dossier, et rien n'est effacé sur le site de l'outil.`, "Supprimer"))) return;
+    try { await K.retirerOutil(o.id); await K.oublierConnexionAdmin(o.id).catch(() => {}); S.OUTILS = await K.outils(); menu(); toast(`« ${o.nom} » supprimé`); aller(apres); } catch (e) { erreur(e); }
   }
   function adresseSite(o) {
     const f = feuille(`<h2>Adresse du site de « ${esc(o.nom)} »</h2><p class="small muted">L'adresse où les responsables se connectent (ex. https://cotisations-mastructure.pages.dev). L'espace admin s'ouvre dans une fenêtre du logiciel ; vous vous y connectez une fois, la connexion est gardée sur cet ordinateur.</p>
@@ -374,7 +383,7 @@
       <div class="card" style="margin-top:14px"><h3>Applications liées</h3><p class="small muted">Choisissez les outils en ligne que votre association utilise. Chacun apparaît dans le menu avec son tableau de bord, une sauvegarde chiffrée par jour et un accès direct à son espace admin.</p>
         <div class="app-choix">${APPS.map(([k, n, d]) => { const l = S.OUTILS.filter((o) => o.type === k);
           return `<div class="card"><div class="row"><b class="grow">${n}</b>${l.length ? '<span class="pill ok">Liée</span>' : '<span class="pill neu">Non liée</span>'}</div><span class="small muted">${d}</span>
-            ${l.map((o) => `<div class="small">${esc(o.nom)} · ${etatOutil(o)}</div>`).join("")}<div class="row"><button class="btn sm ${l.length ? "" : "p"}" data-lier="${k}">${l.length ? "Lier une autre instance" : "Lier"}</button>${l.map((o) => `<button class="btn sm" data-go="outil:${o.id}">Ouvrir ${l.length > 1 ? esc(o.nom) : ""}</button>`).join("")}</div></div>`; }).join("")}</div></div>
+            ${l.map((o) => `<div class="row small" style="gap:6px"><span class="grow">${esc(o.nom)} · ${etatOutil(o)}</span><button class="btn sm d" data-suppr="${o.id}" title="Supprimer ce profil lié">Supprimer</button></div>`).join("")}<div class="row"><button class="btn sm ${l.length ? "" : "p"}" data-lier="${k}">${l.length ? "Lier une autre instance" : "Lier"}</button>${l.map((o) => `<button class="btn sm" data-go="outil:${o.id}">Ouvrir ${l.length > 1 ? esc(o.nom) : ""}</button>`).join("")}</div></div>`; }).join("")}</div></div>
 
       <div class="grid2" style="margin-top:14px"><div class="card"><h3>Mises à jour du logiciel</h3><p>Version installée : <b>${esc(S.ETAT.version)}</b></p>
         <p class="small">${esc(maj.message || "Le logiciel vérifie les nouvelles versions à l'ouverture puis toutes les 6 heures.")}${maj.progression && maj.statut === "telechargement" ? " (" + maj.progression + " %)" : ""}</p>
@@ -401,6 +410,7 @@
       theme(S.D.asso.couleur); document.title = nomAffiche(S.D.asso) + " · Coffre"; menu(); toast("Enregistré"); aller("reglages");
     };
     $$("[data-lier]", m).forEach((b) => (b.onclick = () => lier(b.dataset.lier)));
+    $$("[data-suppr]", m).forEach((b) => (b.onclick = () => supprimerOutil(S.OUTILS.find((o) => o.id === b.dataset.suppr))));
     $$("[data-go]", m).forEach((b) => (b.onclick = () => aller(b.dataset.go)));
     $("#mj-auto").onchange = async (e) => { try { const v = await K.majAuto(e.target.checked); S.ETAT.maj = { ...(S.ETAT.maj || {}), auto: v }; toast(v ? "Recherche automatique activée" : "Recherche automatique désactivée"); } catch (x) { erreur(x); } };
     $("#mj-v").onclick = async () => { $("#mj-v").disabled = true; try { S.ETAT.maj = await K.majVerifier(); } catch (e) { erreur(e); } aller("reglages"); };
