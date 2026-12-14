@@ -23,8 +23,8 @@ const OUTILS = {
   },
   cotisations: {
     nom: "Cotisations",
-    aide: "Numéro de portable et mot de passe d'un responsable (de préférence l'administrateur).",
-    email: (s) => tel(s) + "@cotisations.invalid",
+    aide: "E-mail (ou numéro de portable) et mot de passe d'un responsable, de préférence l'administrateur.",
+    email: (s) => { const x = String(s || "").trim().toLowerCase(); return x.includes("@") ? x : tel(x) + "@cotisations.invalid"; },
     tables: ["structure", "adherents", "engagements", "cotisations", "relances"],
     ordre: {},
     tableaux: { structure: ["modes"] },
