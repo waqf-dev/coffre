@@ -5,7 +5,7 @@ const appel = (canal) => async (...a) => { const r = await ipcRenderer.invoke(ca
 const API = {};
 for (const c of ["etat", "creer", "deverrouiller", "verrouiller", "choisirRacine", "outils", "ajouterOutil", "modifierOutil", "retirerOutil", "connecter",
   "validerCode", "sauvegarder", "sauvegardes", "lire", "exporter", "ouvrirAdmin", "oublierConnexionAdmin", "donnees", "enregistrer", "emettreRecu", "annulerRecu",
-  "ajouterDocuments", "ajouterFichiers", "modifierDocument", "supprimerDocument", "texteDocument", "ouvrirDocument", "enregistrerDocumentSous", "pdf", "archive", "copiesLogiciel",
+  "ajouterDocuments", "ajouterFichiers", "modifierDocument", "supprimerDocument", "texteDocument", "contenuDocument", "ouvrirDocument", "enregistrerDocumentSous", "pdf", "archive", "copiesLogiciel",
   "changerMdp", "ouvrirDossier", "notifier", "majVerifier", "majInstaller", "majAuto"]) API[c] = appel(c);
 // Fichiers glissés dans la fenêtre : chemin sur le disque (rangés ensuite, chiffrés, par le processus principal)
 API.cheminDe = (f) => webUtils.getPathForFile(f);

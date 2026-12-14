@@ -119,6 +119,8 @@ ipcMain.handle("ajouterFichiers", R((chemins, meta) => { const D = exiger(); ret
 ipcMain.handle("modifierDocument", R((id, meta) => exiger().modifierDocument(id, meta)));
 ipcMain.handle("supprimerDocument", R((id) => exiger().supprimerDocument(id)));
 // Texte du document (PDF, Word…), lu en mémoire pour la vérification : rien n'est écrit en clair sur le disque
+// Contenu du document, pour l'afficher dans la visionneuse de vérification (en mémoire seulement)
+ipcMain.handle("contenuDocument", R((id) => exiger().lireDocument(id).contenu));
 ipcMain.handle("texteDocument", R(async (id) => { const { doc, contenu } = exiger().lireDocument(id); return extraireTexte(contenu, doc.nom); }));
 // Ouvrir : copie EN CLAIR dans un dossier temporaire, effacée à la fermeture du logiciel
 const TEMP = path.join(os.tmpdir(), "coffre-ouverts-" + process.pid);

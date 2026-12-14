@@ -45,7 +45,7 @@
   async function verifierDoc(doc, montrer = true) {
     const p = PC.PIECES.find((x) => x.id === doc.piece); if (!p) return null;
     let lu; try { lu = await K.texteDocument(doc.id); } catch (e) { lu = { lisible: false, raison: "erreur" }; }
-    const v = PC.verifier(p, lu, PC.situation(S.D)), maj = { verif: v }, faits = [];
+    const v = PC.verifier(p, lu, PC.situation(S.D), (doc.verif && doc.verif.manuel) || {}), maj = { verif: v }, faits = [];
     if (!doc.date && v.date) { maj.date = v.date; faits.push(`date du document trouvée : ${RG.dateFr(v.date)}`); }
     const date = maj.date || doc.date;
     if (!doc.echeance) { const ech = v.fin || PC.echeanceAuto(p, date); if (ech) { maj.echeance = ech; faits.push(`échéance ${v.fin ? "trouvée" : "calculée"} : ${RG.dateFr(ech)}`); } }
@@ -53,6 +53,8 @@
     if (montrer) fenetreVerif({ ...doc, ...maj }, p, v, faits);
     return { v, faits };
   }
+  // Visionneuse : le document avec les mentions surlignées (ui/visionneuse.js)
+  function voirDoc(id) { S.VERIFDOC = { id }; U.aller("verifdoc"); }
   function fenetreVerif(doc, p, v, faits) {
     const e = PC.echeanceTexte(p, doc);
     U.aller("documents");
@@ -64,8 +66,9 @@
       ${!v.lisible ? `<p class="small"><span class="pill warn">Contenu non vérifiable</span> ${v.raison === "format" ? "Ce format ne se lit pas automatiquement (photo, Excel…). Enregistrez le document en PDF ou Word pour le vérifier." : "Aucun texte lisible : le document est sans doute scanné. Vérifiez-le à la main, ou ajoutez la version PDF d'origine (non scannée)."}</p>`
         : `<h3 style="margin:14px 0 6px">Mentions recherchées</h3><div class="todo">${v.points.map((x) => `<div><span class="feu ${x.ok ? "ok" : x.obl ? "bad" : "warn"}"></span><div><b>${esc(x.t)}</b> <span class="pill ${x.obl ? "bad" : "neu"}">${x.obl ? "Attendu" : "Conseillé"}</span> ${x.ok ? '<span class="pill ok">Trouvé</span>' : '<span class="pill warn">Non trouvé</span>'}${x.aide ? `<br><span class="small muted">${esc(x.aide)}</span>` : ""}</div><span></span></div>`).join("")}</div>`}
       <p class="small muted" style="margin-top:12px">⚖️ ${esc(PC.RESERVE)}</p>
-      <div class="pied"><button class="btn" id="vf-mod">Modifier la date ou l'échéance</button><span class="grow"></span><button class="btn p" data-fermer>Fermer</button></div>`);
+      <div class="pied"><button class="btn" id="vf-mod">Modifier la date ou l'échéance</button><button class="btn" id="vf-voir">Voir et surligner sur le document</button><span class="grow"></span><button class="btn p" data-fermer>Fermer</button></div>`);
     $("#vf-mod").onclick = () => { f.fermer(); fiche(S.D.documents.find((d) => d.id === doc.id)); };
+    $("#vf-voir").onclick = () => { f.fermer(); voirDoc(doc.id); };
   }
   function brancherPieces(m, D) {
     const E = PC.etat(D);
@@ -75,7 +78,7 @@
       await U.enregistrer("asso", { ...S.D.asso, profil: { ...(S.D.asso.profil || {}), [k]: !sit[k] } }, "Situation de l'association modifiée"); U.aller("documents"); }));
     $$("[data-pouv]", m).forEach((b) => (b.onclick = () => K.ouvrirDocument(b.dataset.pouv).catch(erreur)));
     $$("[data-pmodif]", m).forEach((b) => (b.onclick = () => fiche(D.documents.find((d) => d.id === b.dataset.pmodif))));
-    $$("[data-pver]", m).forEach((b) => (b.onclick = async () => { b.disabled = true; b.textContent = "Lecture…"; try { await verifierDoc(D.documents.find((d) => d.id === b.dataset.pver)); } catch (e) { erreur(e); U.aller("documents"); } }));
+    $$("[data-pver]", m).forEach((b) => (b.onclick = async () => { b.disabled = true; b.textContent = "Lecture…"; try { await verifierDoc(D.documents.find((d) => d.id === b.dataset.pver), false); voirDoc(b.dataset.pver); } catch (e) { erreur(e); U.aller("documents"); } }));
     $$("[data-pmod]", m).forEach((b) => (b.onclick = () => { const p = E.find((x) => x.id === b.dataset.pmod);
       if (p.modele.startsWith("page:")) return U.aller(p.modele.slice(5)); S.MODELE = { id: p.modele, piece: p.id }; U.aller("modele"); }));
     $$("[data-paj]", m).forEach((b) => (b.onclick = () => { const p = E.find((x) => x.id === b.dataset.paj);
@@ -159,7 +162,7 @@
     };
     if (doc) {
       $("#df-sup").onclick = async () => { f.fermer(); if (await demander(`Supprimer « ${doc.titre} » du Coffre ? La copie chiffrée est effacée (votre fichier d'origine, s'il existe encore, n'est pas touché).`, "Supprimer")) { await K.supprimerDocument(doc.id); await U.rechargerDonnees(); U.aller("documents"); } };
-      if ($("#df-ver")) $("#df-ver").onclick = async () => { f.fermer(); await verifierDoc(doc).catch(erreur); };
+      if ($("#df-ver")) $("#df-ver").onclick = async () => { f.fermer(); await verifierDoc(doc, false).catch(erreur); voirDoc(doc.id); };
       $("#df-sous-enr").onclick = () => K.enregistrerDocumentSous(doc.id).then((p) => p && toast("Copie enregistrée")).catch(erreur);
     }
   }

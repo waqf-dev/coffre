@@ -91,7 +91,7 @@
 
   // ---------------------------------------------------------------- Points vérifiés par pièce
   // [libellé, motif(s) recherché(s) (tous requis si tableau de tableaux), obligatoire, aide, condition(situation)]
-  const R = (...m) => m.map((x) => (x instanceof RegExp ? x : new RegExp(x, "i")));
+  const R = (...m) => m.map((x) => (x instanceof RegExp ? (x.flags.includes("i") ? x : new RegExp(x.source, x.flags + "i")) : new RegExp(x, "i")));
   const POINTS = {
     statuts: [
       ["Référence à la loi du 9 décembre 1905", R(/1905/), true, "Une association cultuelle est régie par la loi du 9 décembre 1905 (et par celle de 1901).", (s) => s.cultuelle],
@@ -150,24 +150,69 @@
     ouverture: [["Arrêté d'autorisation d'ouverture", R(/arr[êe]t[ée]/, /ouverture|recevant du public|erp/), true, ""], ["Date", null, true, ""]],
   };
 
-  // Vérifie un document rattaché à une pièce : → { le, regles, lisible, points:[{t, ok, obl, aide}], date, debut, fin, ok, manque }
-  function verifier(p, lu, sit) {
-    const base = { le: new Date().toISOString(), regles: MAJ_REGLES, lisible: !!lu.lisible, raison: lu.raison || "" };
-    if (!lu.lisible) return { ...base, points: [], date: "", ok: 0, manque: 0 };
-    const texte = lu.texte, date = dateDuDocument(p.id, texte), per = p.id === "assurance" ? finDePeriode(texte) : null;
-    const points = (POINTS[p.id] || [["Date du document", null, false, ""]]).filter((x) => !x[4] || x[4](sit)).map(([t, m, obl, aide]) => {
-      const ok = m === null ? (/p[ée]riode/i.test(t) ? !!per : !!date) : m.every((r) => r.test(texte));
-      return { t, ok, obl, aide };
+  // Motifs plus souples, pour confirmer un passage surligné à la main (formulation différente de celle attendue)
+  const SOUPLE = {
+    "Objet exclusivement cultuel": R(/exclusi|uniquement|seulement|unique/, /cult|religi|pri[èe]re|mosqu/),
+    "Circonscription religieuse définie": R(/circonscription|territoire|communes?|ressort|secteur/),
+    "Au moins 7 membres majeurs": R(/\bsept\b|\b7\b/, /majeur|18 ans|dix-huit/),
+    "Membres domiciliés ou résidant dans la circonscription": R(/domicil|r[ée]sid|habit|demeur/),
+    "Organe délibérant : adhésion des nouveaux membres": R(/adh[ée]|admi|admis|accept/),
+    "Organe délibérant : modification des statuts": R(/modif|r[ée]vis|chang|amend/, /statut/),
+    "Organe délibérant : cession des biens immobiliers": R(/cession|c[ée]d|vend|vente|ali[ée]n|disposer/),
+    "Approbation annuelle des comptes et actes de gestion par l'assemblée générale": R(/compte|gestion|financ|bilan/, /approuv|approbation|contr[ôo]l|valid|vot/),
+    "Ressources (cotisations, quêtes, dons…)": R(/cotisation|qu[êe]te|\bdons?\b|collecte|lib[ée]ralit/),
+    "Dévolution des biens en cas de dissolution": R(/dissol|liquid/),
+    "Présents, représentés ou quorum": R(/pr[ée]sent|quorum|repr[ée]sent|participant/),
+    "Approbation des comptes": R(/compte|bilan|financ/, /approuv|approbation|valid|adopt|vot/),
+  };
+  const estPeriode = (t) => /p[ée]riode/i.test(t);
+  // Liste des points de la pièce, avec leurs motifs (pour le surlignage)
+  const pointsDe = (p, sit) => (POINTS[p.id] || [["Date du document", null, false, ""]]).filter((x) => !x[4] || x[4](sit));
+  // Un passage surligné à la main satisfait-il le point ? → { etat: "ok" | "souple" | "non", date?, fin? }
+  function confirmer(x, sel) {
+    const [t, m] = x, s = String(sel || "");
+    if (m === null) {
+      if (estPeriode(t)) { const per = finDePeriode(s); return per ? { etat: "ok", date: per.debut, fin: per.fin } : { etat: "non" }; }
+      const L = dates(s); return L.length ? { etat: "ok", date: L[0].d } : { etat: "non" };
+    }
+    if (m.every((r) => r.test(s))) return { etat: "ok" };
+    if ((SOUPLE[t] || m).every((r) => r.test(s))) return { etat: "souple" };
+    return { etat: "non" };
+  }
+
+  // Vérifie un document rattaché à une pièce. manuel : passages surlignés à la main { [point] : { texte, page, force } }
+  // → { le, regles, lisible, points:[{t, ok, obl, aide, etat}], date, fin, ok, manque, main, manuel }
+  // etat : auto (trouvé par le logiciel), manuel (surligné, confirmé), souple (surligné, formulation différente : à confirmer),
+  //        non (surligné, non confirmé), force (validé à la main sans confirmation), absent
+  function verifier(p, lu, sit, manuel = {}) {
+    const base = { le: new Date().toISOString(), regles: MAJ_REGLES, lisible: !!lu.lisible, raison: lu.raison || "", manuel };
+    const texte = lu.lisible ? lu.texte : "", per = lu.lisible && p.id === "assurance" ? finDePeriode(texte) : null;
+    let date = lu.lisible ? dateDuDocument(p.id, texte) : "", fin = per ? per.fin : "";
+    if (per) date = per.debut;
+    if (!lu.lisible && !Object.keys(manuel).length) return { ...base, points: [], date: "", fin: "", ok: 0, manque: 0, main: 0 };
+    const points = pointsDe(p, sit).map((x) => {
+      const [t, m, obl, aide] = x;
+      const auto = lu.lisible && (m === null ? (estPeriode(t) ? !!per : !!date) : m.every((r) => r.test(texte)));
+      let etat = auto ? "auto" : "absent";
+      const man = manuel[t];
+      if (!auto && man) {
+        const c = man.texte ? confirmer(x, man.texte) : { etat: "non" };
+        etat = c.etat === "ok" ? "manuel" : c.etat === "souple" ? "souple" : man.force ? "force" : "non";
+        if (c.date && !date) date = c.date; if (c.fin && !fin) fin = c.fin;
+      }
+      return { t, obl, aide, etat, ok: ["auto", "manuel", "souple", "force"].includes(etat) };
     });
-    return { ...base, points, date: per ? per.debut : date, fin: per ? per.fin : "", ok: points.filter((x) => x.ok).length, manque: points.filter((x) => !x.ok && x.obl).length };
+    return { ...base, points, date, fin, ok: points.filter((x) => x.ok).length, manque: points.filter((x) => !x.ok && x.obl).length,
+      main: points.filter((x) => x.etat === "souple" || x.etat === "force").length };
   }
   // Résumé court pour la vignette
   function resume(v) {
     if (!v) return null;
-    if (!v.lisible) return { t: v.raison === "format" ? "Contenu non vérifiable (format)" : "Contenu non vérifiable (scan sans texte)", c: "neu" };
-    if (!v.points.length) return null;
-    return v.manque ? { t: `${v.manque} point(s) à revoir`, c: "warn" } : { t: `Contenu vérifié : ${v.ok}/${v.points.length}`, c: "ok" };
+    if (!v.points || !v.points.length) return v.lisible === false ? { t: v.raison === "format" ? "Contenu non vérifiable (format)" : "Contenu non vérifiable (scan sans texte)", c: "neu" } : null;
+    if (v.manque) return { t: `${v.manque} point(s) à revoir`, c: "warn" };
+    return { t: `Contenu vérifié : ${v.ok}/${v.points.length}${v.main ? ` (${v.main} à confirmer par un professionnel)` : ""}`, c: v.main ? "warn" : "ok" };
   }
+  const ETATS = { auto: ["Trouvé", "ok"], manuel: ["Surligné : confirmé", "ok"], souple: ["Surligné : formulation différente, à confirmer", "warn"], non: ["Surligné : non confirmé", "bad"], force: ["Validé à la main", "warn"], absent: ["Non trouvé", "warn"] };
 
-  Object.assign(PC, { duree, MAJ_REGLES, RESERVE, infoDate, echeanceAuto, echeanceTexte, dates, dateDuDocument, finDePeriode, POINTS, verifier, resume });
+  Object.assign(PC, { ETATS, SOUPLE, pointsDe, confirmer, duree, MAJ_REGLES, RESERVE, infoDate, echeanceAuto, echeanceTexte, dates, dateDuDocument, finDePeriode, POINTS, verifier, resume });
 })();

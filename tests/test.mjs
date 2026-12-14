@@ -251,6 +251,11 @@ console.log('\nDonnées locales et archive')
   await ok('association loi 1901 : pas de règles propres aux cultuelles', () => P.verifier(statuts, { lisible: true, texte: complet }, { cultuelle: false }).points.every((x) => !/1905|circonscription/.test(x.t)))
   await ok('assurance : fin de période lue sur l\'attestation', () => { const r = P.finDePeriode('Responsabilité civile, garantie valable du 05/01/2026 au 05/01/2027.'); return r && r.fin === '2027-01-05' })
   await ok('échéances : 5 ans pour la qualité cultuelle, illimitée pour les statuts', () => P.echeanceAuto(P.PIECES.find((p) => p.id === 'qualite'), '2026-03-01') === '2031-03-01' && P.echeanceAuto(statuts, '2024-06-15') === '' && /Illimitée/.test(P.echeanceTexte(statuts, null).t))
+  const sans7 = { lisible: true, texte: complet.replace('au nombre de sept au moins, ', '') }, k7 = 'Au moins 7 membres majeurs'
+  await ok('surlignage manuel : passage correct confirmé', () => { const v = P.verifier(statuts, sans7, sit, { [k7]: { texte: "L'association compte au moins sept membres majeurs." } }); const x = v.points.find((y) => y.t === k7); return v.manque === 0 && x.etat === 'manuel' })
+  await ok('surlignage manuel : formulation différente acceptée, à confirmer', () => { const v = P.verifier(statuts, sans7, sit, { [k7]: { texte: 'Sept personnes âgées de 18 ans révolus au minimum.' } }); const x = v.points.find((y) => y.t === k7); return x.etat === 'souple' && v.main === 1 && P.resume(v).c === 'warn' })
+  await ok('surlignage manuel : mauvais passage refusé, sauf validation forcée', () => { const m = { [k7]: { texte: 'Le siège est fixé à Ville.' } }; const a = P.verifier(statuts, sans7, sit, m), b = P.verifier(statuts, sans7, sit, { [k7]: { ...m[k7], force: true } }); return a.manque === 1 && a.points.find((y) => y.t === k7).etat === 'non' && b.manque === 0 && b.points.find((y) => y.t === k7).etat === 'force' })
+  await ok('scan : validation à la main possible point par point', () => { const v = P.verifier(statuts, { lisible: false, raison: 'scan' }, sit, { 'Siège social': { texte: '', force: true } }); return v.points.find((y) => y.t === 'Siège social').etat === 'force' && v.manque > 0 })
 }
 
 srv.close(); fs.rmSync(racine, { recursive: true, force: true })
