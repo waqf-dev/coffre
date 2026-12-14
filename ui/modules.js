@@ -12,7 +12,41 @@
   const lireChamps = (r) => Object.fromEntries($$("[data-k]", r).map((e) => [e.dataset.k, e.value.trim()]));
 
   // ================================================================ Documents
-  const FD = { cat: "", q: "" };
+  const FD = { cat: "", q: "", vue: "toutes", ouvert: true };
+  const PC = window.PIECES;
+  function blocPieces(D) {
+    const CATS = S.ETAT.categories, sit = PC.situation(D), E = PC.etat(D);
+    const manquantes = E.filter((p) => p.n === "obl" && p.etat !== "ok"), conseil = E.filter((p) => p.n !== "obl" && p.etat !== "ok");
+    const vis = FD.vue === "manquantes" ? manquantes : FD.vue === "conseil" ? conseil : E;
+    const groupes = CATS.map(([c, n]) => [c, n, vis.filter((p) => p.cat === c)]).filter((g) => g[2].length);
+    const bouton = (p) => {
+      const b = [];
+      if (p.doc) b.push(`<button class="btn sm" data-pouv="${p.doc.id}">Ouvrir</button>`);
+      if (p.modele) b.push(`<button class="btn sm ${p.etat === "ok" ? "" : "p"}" data-pmod="${p.id}">${p.modele.startsWith("page:") ? "Ouvrir le module" : p.etat === "ok" ? "Refaire" : "Compléter le doc"}</button>`);
+      b.push(`<button class="btn sm ${p.modele || p.etat === "ok" ? "" : "p"}" data-paj="${p.id}">${p.etat === "ok" ? "Nouvelle version" : "Ajouter le fichier"}</button>`);
+      return b.join(" ");
+    };
+    return `<div class="card" style="margin-bottom:14px"><div class="row"><h3 class="grow" style="margin:0">Pièces du dossier</h3>
+        <span class="pill ${manquantes.length ? "bad" : "ok"}">${manquantes.length ? manquantes.length + " obligatoire(s) manquante(s) ou à renouveler" : "Toutes les pièces obligatoires sont là"}</span>
+        <button class="btn sm" id="pc-pli">${FD.ouvert ? "Replier" : "Déplier"}</button></div>
+      ${FD.ouvert ? `<p class="small muted" style="margin:6px 0 8px">Votre situation (la liste s'adapte) :</p><div class="chips">${PC.SITUATIONS.map(([k, l]) => `<button class="chip ${sit[k] ? "on" : ""}" data-sit="${k}">${sit[k] ? "✓ " : ""}${esc(l)}</button>`).join("")}</div>
+      <div class="chips" style="margin-top:12px">${[["toutes", `Toutes (${E.length})`], ["manquantes", `Obligatoires manquantes (${manquantes.length})`], ["conseil", `Conseillées non fournies (${conseil.length})`]].map(([k, l]) => `<button class="chip ${FD.vue === k ? "on" : ""}" data-vue="${k}">${esc(l)}</button>`).join("")}</div>
+      ${groupes.map(([c, n, l]) => `<h3 style="margin:16px 0 6px;font-size:14px" class="muted">${c} ${esc(n)}</h3><div class="todo">${l.map((p) => `<div><span class="feu ${p.feu}" title="${esc(p.detail)}"></span>
+        <div><b>${esc(p.t)}</b> <span class="pill ${p.n === "obl" ? "bad" : "neu"}" style="${p.n === "obl" ? "" : ""}">${p.n === "obl" ? "Obligatoire" : "Conseillé"}</span><br><span class="small ${p.etat === "ok" ? "" : "muted"}">${esc(p.detail)}${p.aide ? " · " + esc(p.aide) : ""}</span></div>
+        <span class="row" style="justify-content:flex-end">${bouton(p)}</span></div>`).join("")}</div>`).join("") || '<p class="muted small" style="margin-top:10px">Rien à afficher avec ce filtre.</p>'}` : ""}</div>`;
+  }
+  function brancherPieces(m, D) {
+    const E = PC.etat(D);
+    $("#pc-pli").onclick = () => { FD.ouvert = !FD.ouvert; U.aller("documents"); };
+    $$("[data-vue]", m).forEach((b) => (b.onclick = () => { FD.vue = b.dataset.vue; U.aller("documents"); }));
+    $$("[data-sit]", m).forEach((b) => (b.onclick = async () => { const sit = PC.situation(S.D), k = b.dataset.sit;
+      await U.enregistrer("asso", { ...S.D.asso, profil: { ...(S.D.asso.profil || {}), [k]: !sit[k] } }, "Situation de l'association modifiée"); U.aller("documents"); }));
+    $$("[data-pouv]", m).forEach((b) => (b.onclick = () => K.ouvrirDocument(b.dataset.pouv).catch(erreur)));
+    $$("[data-pmod]", m).forEach((b) => (b.onclick = () => { const p = E.find((x) => x.id === b.dataset.pmod);
+      if (p.modele.startsWith("page:")) return U.aller(p.modele.slice(5)); S.MODELE = { id: p.modele, piece: p.id }; U.aller("modele"); }));
+    $$("[data-paj]", m).forEach((b) => (b.onclick = () => { const p = E.find((x) => x.id === b.dataset.paj);
+      fiche({ categorie: p.cat, sous: p.sous, titre: p.t, date: "", echeance: "", note: "", restreint: false, piece: p.id, _nouveau: true }, async (meta) => K.ajouterDocuments(meta)); }));
+  }
   PAGES.documents = async (m) => {
     const D = await U.rechargerDonnees(), CATS = S.ETAT.categories, docs = D.documents;
     const nb = (c) => docs.filter((d) => d.categorie === c).length;
@@ -22,6 +56,7 @@
     const ech = (D.echeances || []).slice().sort((a, b) => a.date.localeCompare(b.date));
     m.innerHTML = `<div class="entete"><div><h2>Documents</h2><p class="sub" style="margin:0">Chaque fichier est chiffré dans le Coffre ; l'original sur votre disque n'est pas modifié</p></div>
       <div class="row"><button class="btn p" id="dc-aj">Ajouter des documents</button><button class="btn" id="dc-ech">Ajouter une échéance</button></div></div>
+      ${blocPieces(D)}
       <div class="depot" id="dc-depot">Glissez ici des fichiers (PDF, Word, Excel, photos…) pour les ranger${FD.cat ? " dans « " + esc(CATS.find((c) => c[0] === FD.cat)[1]) + " »" : ""}</div>
       <div class="grid2" style="margin-top:14px;grid-template-columns:260px minmax(0,1fr)"><div class="card" style="padding:10px"><div class="lignes">
         <div class="cat"><a href="#" data-cat="">Tous</a><span class="pill neu">${docs.length}</span></div>
@@ -29,11 +64,12 @@
       <div><div class="row"><input type="search" id="dc-q" placeholder="Rechercher un document…" value="${esc(FD.q)}"></div>
         <div class="tbl" style="margin-top:10px"><table class="t"><thead><tr><th>Titre</th><th>Classement</th><th>Date</th><th>Échéance</th><th></th></tr></thead><tbody>
         ${liste.map((d) => { const j = d.echeance ? RG.joursAvant(d.echeance) : null;
-          return `<tr><td><b>${esc(d.titre)}</b>${d.restreint ? ' <span class="pill bad">restreint</span>' : ""}<br><span class="small muted">${esc(d.nom)} · ${U.taille(d.taille)}</span></td><td class="small">${esc(d.categorie)} ${esc(d.sous)}</td>
+          return `<tr><td><b>${esc(d.titre)}</b>${d.restreint ? ' <span class="pill bad">restreint</span>' : ""}${d.piece ? ' <span class="pill ok">pièce du dossier</span>' : ""}<br><span class="small muted">${esc(d.nom)} · ${U.taille(d.taille)}</span></td><td class="small">${esc(d.categorie)} ${esc(d.sous)}</td>
           <td class="small">${d.date ? RG.dateFr(d.date) : ""}</td><td>${d.echeance ? `<span class="pill ${j < 0 ? "bad" : j <= 30 ? "warn" : "neu"}">${RG.dateFr(d.echeance)}</span>` : ""}</td>
           <td class="num"><button class="btn sm" data-ouv="${d.id}">Ouvrir</button> <button class="btn sm" data-mod="${d.id}">Modifier</button></td></tr>`; }).join("") || '<tr><td colspan="5" class="muted">Aucun document ici.</td></tr>'}</tbody></table></div>
         <div class="card" style="margin-top:14px"><h3>Échéances à suivre</h3><div class="lignes">${ech.map((e) => `<div><span>${e.faite ? "<s>" : ""}${esc(e.titre)}${e.faite ? "</s>" : ""}</span><span class="row"><span class="pill ${e.faite ? "ok" : RG.joursAvant(e.date) < 0 ? "bad" : RG.joursAvant(e.date) <= 30 ? "warn" : "neu"}">${RG.dateFr(e.date)}</span>
           <button class="btn sm" data-fait="${e.id}">${e.faite ? "Rouvrir" : "Fait"}</button><button class="btn sm d" data-supe="${e.id}">×</button></span></div>`).join("") || '<p class="muted small">Ex. renouvellement de la qualité cultuelle, AG, déclaration des reçus, fin de bail.</p>'}</div></div></div></div>`;
+    brancherPieces(m, D);
     $$("[data-cat]", m).forEach((a) => (a.onclick = (e) => { e.preventDefault(); FD.cat = a.dataset.cat; U.aller("documents"); }));
     const qi = $("#dc-q"); qi.oninput = () => { clearTimeout(qi._t); qi._t = setTimeout(() => { FD.q = qi.value; U.aller("documents").then(() => { const n = $("#dc-q"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }); }, 300); };
     $("#dc-aj").onclick = () => fiche(null, async (meta) => K.ajouterDocuments(meta));
@@ -47,18 +83,22 @@
     $$("[data-supe]", m).forEach((b) => (b.onclick = async () => { await U.enregistrer("echeances", D.echeances.filter((e) => e.id !== b.dataset.supe), "Échéance supprimée"); U.aller("documents"); }));
   };
   function fiche(doc, ajouter, nbFichiers) {
-    const CATS = S.ETAT.categories, d = doc || { categorie: FD.cat || "01", sous: "", titre: "", date: "", echeance: "", note: "", restreint: FD.cat === "10" };
-    const f = feuille(`<h2>${doc ? "Modifier le document" : nbFichiers ? `Ranger ${nbFichiers} fichier(s)` : "Ajouter des documents"}</h2>
+    const CATS = S.ETAT.categories, d = doc || { categorie: FD.cat || "01", sous: "", titre: "", date: "", echeance: "", note: "", restreint: FD.cat === "10", piece: "" };
+    const nouveau = doc && doc._nouveau; if (nouveau) doc = null;
+    const pieces = PC.etat(S.D);
+    const f = feuille(`<h2>${doc ? "Modifier le document" : nouveau ? "Ajouter : " + esc(d.titre) : nbFichiers ? `Ranger ${nbFichiers} fichier(s)` : "Ajouter des documents"}</h2>
+      <label class="f">Pièce du dossier</label><select id="df-piece"><option value="">— aucune —</option>${pieces.map((p) => `<option value="${p.id}" ${p.id === d.piece ? "selected" : ""}>${esc(p.t)}${p.n === "obl" ? " (obligatoire)" : ""}</option>`).join("")}</select>
       <div class="f2"><div><label class="f">Catégorie</label><select id="df-cat">${CATS.map(([c, n]) => `<option value="${c}" ${c === d.categorie ? "selected" : ""}>${c} ${esc(n)}</option>`).join("")}</select></div>
       <div><label class="f">Sous-dossier</label><select id="df-sous"></select></div></div>
-      ${doc || nbFichiers === 1 ? `<label class="f">Titre</label><input type="text" id="df-titre" value="${esc(d.titre)}" placeholder="${doc ? "" : "laisser vide : nom du fichier"}">` : '<p class="small muted">Le titre de chaque document sera le nom du fichier (modifiable ensuite).</p>'}
+      ${doc || nouveau || nbFichiers === 1 ? `<label class="f">Titre</label><input type="text" id="df-titre" value="${esc(d.titre)}" placeholder="${doc ? "" : "laisser vide : nom du fichier"}">` : '<p class="small muted">Le titre de chaque document sera le nom du fichier (modifiable ensuite).</p>'}
       <div class="f2"><div><label class="f">Date du document</label><input type="date" id="df-date" value="${esc(d.date)}"></div><div><label class="f">Échéance (fin de validité, renouvellement)</label><input type="date" id="df-ech" value="${esc(d.echeance)}"></div></div>
       <label class="f">Note</label><input type="text" id="df-note" value="${esc(d.note)}">
       <label class="check"><input type="checkbox" id="df-res" ${d.restreint ? "checked" : ""}> Accès restreint (exclu des archives sauf demande explicite)</label>
       <div id="df-m"></div><div class="pied">${doc ? '<button class="btn d" id="df-sup">Supprimer</button><button class="btn" id="df-sous-enr">Enregistrer une copie…</button>' : ""}<span class="grow"></span><button class="btn" data-fermer>Annuler</button><button class="btn p" id="df-ok">${doc ? "Enregistrer" : nbFichiers ? "Ranger" : "Choisir les fichiers…"}</button></div>`);
     const remplir = () => { const c = CATS.find((x) => x[0] === $("#df-cat").value); $("#df-sous").innerHTML = ['', ...c[2]].map((s) => `<option ${s === d.sous ? "selected" : ""}>${esc(s)}</option>`).join(""); };
     $("#df-cat").onchange = () => { remplir(); if ($("#df-cat").value === "10") $("#df-res").checked = true; }; remplir();
-    const meta = () => ({ categorie: $("#df-cat").value, sous: $("#df-sous").value, titre: $("#df-titre") ? $("#df-titre").value.trim() : "", date: $("#df-date").value, echeance: $("#df-ech").value, note: $("#df-note").value.trim(), restreint: $("#df-res").checked });
+    $("#df-piece").onchange = () => { const p = pieces.find((x) => x.id === $("#df-piece").value); if (!p) return; d.sous = p.sous; $("#df-cat").value = p.cat; remplir(); const t = $("#df-titre"); if (t && !t.value) t.value = p.t; };
+    const meta = () => ({ piece: $("#df-piece").value, categorie: $("#df-cat").value, sous: $("#df-sous").value, titre: $("#df-titre") ? $("#df-titre").value.trim() : "", date: $("#df-date").value, echeance: $("#df-ech").value, note: $("#df-note").value.trim(), restreint: $("#df-res").checked });
     $("#df-ok").onclick = async () => {
       try {
         if (doc) { const mt = meta(); if (!mt.titre) mt.titre = doc.titre; await K.modifierDocument(doc.id, mt); }
@@ -76,6 +116,137 @@
       <label class="f">Date</label><input type="date" id="ec-d"><div id="ec-m"></div><div class="pied"><span class="grow"></span><button class="btn" data-fermer>Annuler</button><button class="btn p" id="ec-ok">Ajouter</button></div>`);
     $("#ec-ok").onclick = async () => { const t = $("#ec-t").value.trim(), d = $("#ec-d").value; if (!t || !d) return msg($("#ec-m"), "Indiquez quoi et quand.");
       await U.enregistrer("echeances", [...(S.D.echeances || []), { id: uid(), titre: t, date: d, faite: false }], "Échéance ajoutée : " + t); f.fermer(); U.aller("documents"); };
+  }
+
+  // ================================================================ Compléter un document (modèles) et signature électronique simple
+  const SIG_ACTES = { pv_ag: (v) => [["Le président de séance", v.president], ["Le secrétaire de séance", v.secretaire]], passation: (v) => [["L'ancien titulaire", v.ancien], ["Le nouveau titulaire", v.nouveau]],
+    convocation: (v) => [["Le signataire", v.signataire]], pv_bureau: (v) => [["Le rédacteur", v.redacteur]], manifestation: () => [] };
+  function definition(id) {
+    if (id.startsWith("acte:")) { const k = id.slice(5), x = RG.ACTES[k]; return { acte: k, nom: x.nom, aide: x.aide, champs: x.champs, titre: () => x.nom, signataires: (a, v) => (SIG_ACTES[k] || (() => []))(v) }; }
+    return PC.MODELES[id];
+  }
+  const valDef = (c, a, v) => { const d = c[3]; return typeof d === "function" ? d(a, v) || "" : Array.isArray(d) ? d[0] : d ?? ""; };
+  async function empreinte(t) { const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(h)].map((x) => x.toString(16).padStart(2, "0")).join(""); }
+  const hHeure = (iso) => new Date(iso).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "medium" });
+
+  PAGES.modele = async (m) => {
+    const M = S.MODELE; if (!M) return U.aller("documents");
+    const def = definition(M.id), a = S.D.asso, garde = (S.D.modeles || {})[M.id] || {};
+    if (!M.v) {
+      const v = {}; for (const c of def.champs) v[c[0]] = garde.v && garde.v[c[0]] != null && garde.v[c[0]] !== "" ? garde.v[c[0]] : valDef(c, a, v);
+      M.v = v; M.L = def.liste ? (garde.L && garde.L.length ? garde.L : def.liste.defaut(a)) : [];
+      M.sig = (def.signataires(a, v) || []).map(([role, nom]) => ({ role, nom: nom || "", img: "", le: "" })); M.hash = "";
+    }
+    const piece = PC.PIECES.find((p) => p.id === M.piece);
+    const requis = (c) => !!c[4] || (def.acte && ["date"].includes(c[0]));
+    m.innerHTML = `<div class="entete"><div><a href="#" id="mo-ret">← Documents</a><h2 style="margin-top:6px">${esc(def.nom)}</h2><p class="sub" style="margin:0">${esc(def.aide || "")}</p></div><span class="pill" id="mo-manq"></span></div>
+      <div class="grid2"><div>
+        <div class="card"><h3>Informations</h3><p class="small muted">Pré-remplies avec la fiche de l'association et votre dernière saisie. Les champs marqués * sont nécessaires.</p>
+          ${def.champs.map((c) => { const [k, l, t, d] = c, val = M.v[k] ?? "", lab = esc(l) + (requis(c) ? " *" : "");
+            if (t === "textarea") return `<label class="f">${lab}</label><textarea data-m="${k}" rows="4">${esc(val)}</textarea>`;
+            if (t === "select") return `<label class="f">${lab}</label><select data-m="${k}">${(Array.isArray(d) ? d : []).map((o) => `<option ${o === val ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+            return `<label class="f">${lab}</label><input type="${t}" data-m="${k}" value="${esc(val)}">`; }).join("")}</div>
+        ${def.liste ? `<div class="card" style="margin-top:14px"><div class="row"><h3 class="grow" style="margin:0">${esc(def.liste.titre)}</h3><button class="btn sm" id="mo-ligne">Ajouter une ligne</button></div>
+          <div class="tbl" style="margin-top:10px"><table class="t"><thead><tr>${def.liste.colonnes.map((c) => `<th>${esc(c[1])}${(def.liste.requis || []).includes(c[0]) ? " *" : ""}</th>`).join("")}<th></th></tr></thead><tbody>
+          ${M.L.map((l, i) => `<tr>${def.liste.colonnes.map((c) => `<td style="min-width:110px"><input type="text" data-l="${i}" data-c="${c[0]}" value="${esc(l[c[0]] || "")}"></td>`).join("")}<td><button class="btn sm d" data-supl="${i}">×</button></td></tr>`).join("")}</tbody></table></div></div>` : ""}
+      </div><div>
+        <div class="card"><h3>Signatures</h3>
+          <p class="small muted">Chaque signataire trace sa signature à l'écran, sur cet ordinateur. Le PDF contient alors un certificat (date, heure, empreinte du contenu signé). Sans signature électronique, le document s'imprime avec des cases à signer à la main.</p>
+          <div class="lignes">${M.sig.map((g, i) => `<div><span><b>${esc(g.role)}</b><br><input type="text" data-sn="${i}" value="${esc(g.nom)}" placeholder="Nom et prénom" style="min-height:30px;padding:4px 8px"></span>
+            <span class="row">${g.img ? `<img src="${g.img}" style="height:34px;background:#fff;border:1px solid var(--line);border-radius:6px"><span class="pill ok">Signé le ${esc(hHeure(g.le))}</span><button class="btn sm" data-sr="${i}">Retirer</button>` : `<button class="btn sm p" data-ss="${i}">Signer ici</button>`}<button class="btn sm d" data-sx="${i}">×</button></span></div>`).join("") || '<p class="small muted">Aucun signataire.</p>'}</div>
+          <button class="btn sm" id="mo-sigaj" style="margin-top:8px">Ajouter un signataire</button></div>
+        <div class="card" style="margin-top:14px"><div class="row"><h3 class="grow" style="margin:0">Aperçu</h3><button class="btn" id="mo-brou">Enregistrer le brouillon</button><button class="btn p" id="mo-pdf">Créer le PDF et le ranger</button></div>
+          <div id="mo-msg"></div><div id="mo-cadre" style="margin-top:10px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff"><iframe id="mo-apercu" sandbox="" style="width:794px;height:1123px;border:0;transform-origin:0 0;display:block"></iframe></div></div>
+      </div></div>`;
+    const lire = () => {
+      // Un champ resté à sa valeur par défaut suit les autres (ex. l'objet change avec le type d'association)
+      const avant = { ...M.v };
+      $$("[data-m]", m).forEach((e) => (M.v[e.dataset.m] = e.value.trim()));
+      for (const c of def.champs) if (typeof c[3] === "function" && String(M.v[c[0]] || "") === String(valDef(c, a, avant) || "").trim()) {
+        const n = valDef(c, a, M.v); if (n !== M.v[c[0]]) { M.v[c[0]] = n; const e = $(`[data-m="${c[0]}"]`, m); if (e) e.value = n; }
+      }
+      $$("[data-l]", m).forEach((e) => (M.L[Number(e.dataset.l)][e.dataset.c] = e.value.trim()));
+      $$("[data-sn]", m).forEach((e) => (M.sig[Number(e.dataset.sn)].nom = e.value.trim()));
+    };
+    const manquants = () => {
+      const n = def.champs.filter((c) => requis(c) && !String(M.v[c[0]] || "").trim()).map((c) => c[1]);
+      if (def.liste) M.L.forEach((l, i) => Object.values(l).some((x) => String(x || "").trim()) && (def.liste.requis || []).forEach((k) => { if (!String(l[k] || "").trim()) n.push(`${def.liste.titre} ligne ${i + 1} : ${def.liste.colonnes.find((c) => c[0] === k)[1]}`); }));
+      return n;
+    };
+    const corps = () => def.acte ? RG.ACTES[def.acte].html(a, M.v) : RG.page(a, def.titre(a, M.v), def.html(a, M.v, M.L));
+    const avecSignatures = (html, hash) => {
+      const signes = M.sig.filter((g) => g.img);
+      let bloc = "";
+      if (!def.acte && M.sig.length) bloc = `<div class="sig">${M.sig.map((g) => `<div>${esc(g.role)}<br>${esc(g.nom)}${g.img ? `<br><img src="${g.img}" style="height:16mm"><br><small>Signé électroniquement le ${esc(hHeure(g.le))}</small>` : ""}</div>`).join("")}</div>`;
+      else if (signes.length) bloc = `<h2>Signatures électroniques</h2><div class="sig">${signes.map((g) => `<div>${esc(g.role)}<br>${esc(g.nom)}<br><img src="${g.img}" style="height:16mm"><br><small>Signé le ${esc(hHeure(g.le))}</small></div>`).join("")}</div>`;
+      if (signes.length) bloc += `<div style="page-break-before:always;padding-top:14mm"><h1>Certificat de signature électronique</h1>
+        <p>Document : <b>${esc(def.acte ? def.nom : def.titre(a, M.v))}</b><br>Association : ${esc(a.nom)}</p>
+        <p>Empreinte SHA-256 du contenu signé :<br><code style="font-size:9pt;word-break:break-all">${hash}</code></p>
+        <table><tr><th>Signataire</th><th>Qualité</th><th>Date et heure</th><th>Procédé</th></tr>${signes.map((g) => `<tr><td>${esc(g.nom)}</td><td>${esc(g.role)}</td><td>${esc(hHeure(g.le))}</td><td>Signature tracée à l'écran, en présence, sur le poste de l'association</td></tr>`).join("")}</table>
+        <p class="note">Signature électronique simple au sens de l'article 25 du règlement (UE) n° 910/2014 (eIDAS) : elle ne peut être refusée au seul motif qu'elle est électronique. L'empreinte, également enregistrée dans le Coffre avec le document, permet de vérifier que le contenu n'a pas été modifié après la signature. Pour un contrat à forte valeur ou signé à distance, préférez une signature électronique avancée (prestataire certifié).</p></div>`;
+      return bloc ? html.replace(/<\/div><\/body><\/html>\s*$/, bloc + "</div></body></html>") : html;
+    };
+    const apercu = async () => {
+      lire(); const n = manquants(), e = $("#mo-manq");
+      e.className = "pill " + (n.length ? "bad" : "ok"); e.textContent = n.length ? `${n.length} information(s) manquante(s)` : "Document complet"; e.title = n.join("\n");
+      $$("[data-m]", m).forEach((x) => { const c = def.champs.find((y) => y[0] === x.dataset.m); x.style.borderColor = requis(c) && !x.value.trim() ? "var(--bad)" : ""; });
+      const html = corps(), h = await empreinte(html);
+      if (M.hash && h !== M.hash && M.sig.some((g) => g.img)) { M.sig.forEach((g) => { g.img = ""; g.le = ""; }); M.hash = ""; M.avert = "Le contenu a changé : les signatures ont été retirées, il faut signer à nouveau."; return PAGES.modele(m); }
+      const fr = $("#mo-apercu"), cadre = $("#mo-cadre"), k = Math.min(1, cadre.clientWidth / 794);
+      fr.style.transform = `scale(${k})`; cadre.style.height = Math.round(1123 * k) + "px";
+      fr.srcdoc = avecSignatures(html, h);
+    };
+    let t = null; const plusTard = () => { clearTimeout(t); t = setTimeout(apercu, 350); };
+    $(".grid2", m).addEventListener("input", plusTard);
+    if (M.avert) { msg($("#mo-msg"), M.avert, "info"); M.avert = ""; }
+    $("#mo-ret").onclick = (e) => { e.preventDefault(); S.MODELE = null; U.aller("documents"); };
+    const brouillon = async (silence) => { lire(); await U.enregistrer("modeles", { ...(S.D.modeles || {}), [M.id]: { v: M.v, L: M.L, le: new Date().toISOString() } }, "Brouillon enregistré : " + def.nom); if (!silence) toast("Brouillon enregistré"); };
+    $("#mo-brou").onclick = () => brouillon().catch(erreur);
+    const lig = $("#mo-ligne"); if (lig) lig.onclick = () => { lire(); M.L.push({}); PAGES.modele(m); };
+    $$("[data-supl]", m).forEach((b) => (b.onclick = () => { lire(); M.L.splice(Number(b.dataset.supl), 1); PAGES.modele(m); }));
+    $("#mo-sigaj").onclick = () => { lire(); M.sig.push({ role: "Signataire", nom: "", img: "", le: "" }); PAGES.modele(m); };
+    $$("[data-sx]", m).forEach((b) => (b.onclick = () => { lire(); M.sig.splice(Number(b.dataset.sx), 1); PAGES.modele(m); }));
+    $$("[data-sr]", m).forEach((b) => (b.onclick = () => { lire(); const g = M.sig[Number(b.dataset.sr)]; g.img = ""; g.le = ""; PAGES.modele(m); }));
+    $$("[data-ss]", m).forEach((b) => (b.onclick = async () => {
+      lire(); const g = M.sig[Number(b.dataset.ss)];
+      if (manquants().length && !(await demander("Des informations manquent encore. Signer quand même ? (Modifier ensuite le contenu retirera la signature.)", "Signer quand même"))) return;
+      const r = await padSignature(g); if (!r) return;
+      M.hash = await empreinte(corps()); g.nom = r.nom; g.img = r.img; g.le = new Date().toISOString(); PAGES.modele(m);
+    }));
+    $("#mo-pdf").onclick = async () => {
+      lire(); const n = manquants();
+      if (n.length && !(await demander(`${n.length} information(s) manquante(s) : elles resteront vides sur le document. Créer quand même ?`, "Créer quand même"))) return;
+      const html = corps(), h = await empreinte(html);
+      if (M.sig.some((g) => g.img) && h !== M.hash) return msg($("#mo-msg"), "Le contenu a changé depuis la signature : signez à nouveau.");
+      await brouillon(true);
+      const signes = M.sig.filter((g) => g.img), date = M.v.date || RG.auj(), titre = def.acte ? def.nom : def.titre(a, M.v);
+      const ranger = { piece: M.piece || "", categorie: piece ? piece.cat : "01", sous: piece ? piece.sous : "", titre, date,
+        note: signes.length ? `Signé électroniquement par ${signes.map((g) => g.nom).join(", ")} · empreinte ${h.slice(0, 16)}…` : "" };
+      const p = await pdf(avecSignatures(html, h), `${date} ${titre}`, { ranger });
+      if (p) { S.MODELE = null; await U.rechargerDonnees(); U.aller("documents"); }
+    };
+    apercu();
+  };
+  function padSignature(g) {
+    return new Promise((fin) => {
+      const f = feuille(`<h2>Signature : ${esc(g.role)}</h2><label class="f">Nom et prénom du signataire</label><input type="text" id="sp-nom" value="${esc(g.nom)}">
+        <label class="f">Signez dans le cadre (souris, doigt ou stylet)</label><canvas id="sp-c" width="560" height="200" style="width:100%;border:1px dashed var(--mute);border-radius:8px;background:#fff;touch-action:none;cursor:crosshair"></canvas>
+        <label class="check"><input type="checkbox" id="sp-ok"> J'ai lu le document et je le signe.</label><div id="sp-m"></div>
+        <div class="pied"><button class="btn" id="sp-eff">Effacer</button><span class="grow"></span><button class="btn" data-fermer>Annuler</button><button class="btn p" id="sp-val">Valider la signature</button></div>`);
+      const c = $("#sp-c"), x = c.getContext("2d"); let trace = false, vide = true;
+      x.lineWidth = 2.6; x.lineCap = "round"; x.lineJoin = "round"; x.strokeStyle = "#111";
+      const pos = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * (c.width / r.width), (e.clientY - r.top) * (c.height / r.height)]; };
+      c.onpointerdown = (e) => { trace = true; c.setPointerCapture(e.pointerId); x.beginPath(); x.moveTo(...pos(e)); };
+      c.onpointermove = (e) => { if (!trace) return; x.lineTo(...pos(e)); x.stroke(); vide = false; };
+      c.onpointerup = () => (trace = false);
+      $("#sp-eff").onclick = () => { x.clearRect(0, 0, c.width, c.height); vide = true; };
+      $$("[data-fermer]", f.corps).forEach((b) => b.addEventListener("click", () => fin(null)));
+      $("#sp-val").onclick = () => {
+        const nom = $("#sp-nom").value.trim();
+        if (!nom) return msg($("#sp-m"), "Indiquez le nom du signataire."); if (vide) return msg($("#sp-m"), "Tracez la signature."); if (!$("#sp-ok").checked) return msg($("#sp-m"), "Cochez la case de confirmation.");
+        const img = c.toDataURL("image/png"); f.fermer(); fin({ nom, img });
+      };
+    });
   }
 
   // ================================================================ Conformité

@@ -148,7 +148,8 @@
       const dg = RG.diagnostic(S.D.asso, S.D.diagnostic.reponses || {}, S.D.erp);
       b.conformite = { n: dg.items.filter((x) => x.etat === "bad").length, r: true };
       b.securite = { n: (S.D.erp.controles || []).filter((x) => x.actif !== false && RG.etatControle(x).etat === "bad").length, r: true };
-      b.documents = { n: S.D.documents.filter((d) => d.echeance && RG.joursAvant(d.echeance) <= 30).length };
+      const manq = window.PIECES ? window.PIECES.etat(S.D).filter((p) => p.n === "obl" && p.etat !== "ok").length : 0;
+      b.documents = manq ? { n: manq, r: true } : { n: S.D.documents.filter((d) => d.echeance && RG.joursAvant(d.echeance) <= 30).length };
     } catch (e) { /* données incomplètes */ }
     for (const o of S.OUTILS) if (!o.connecte || (o.derniere && o.derniere.ok === false)) b["outil:" + o.id] = { n: "!", r: true };
     if (S.ETAT.maj && ["prete", "a_telecharger"].includes(S.ETAT.maj.statut)) b.reglages = { n: "1" };

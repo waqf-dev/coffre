@@ -135,7 +135,9 @@ ipcMain.handle("enregistrerDocumentSous", R(async (id) => {
 // ---- PDF (actes, reçus, affiches, registre) : la fenêtre fournit le HTML complet, rendu dans une fenêtre cachée sans réseau ni script
 ipcMain.handle("pdf", R(async (html, nom, options = {}) => {
   exiger();
-  const r = await dialog.showSaveDialog(fenetre, { defaultPath: (nom || "document").replace(/[\\/:*?"<>|]+/g, "-") + ".pdf", filters: [{ name: "PDF", extensions: ["pdf"] }] });
+  const nomFichier = (nom || "document").replace(/[\\/:*?"<>|]+/g, "-") + ".pdf";
+  // COFFRE_PDF_DOSSIER (tests automatiques seulement) : enregistre sans boîte de dialogue
+  const r = process.env.COFFRE_PDF_DOSSIER ? { filePath: path.join(process.env.COFFRE_PDF_DOSSIER, nomFichier) } : await dialog.showSaveDialog(fenetre, { defaultPath: nomFichier, filters: [{ name: "PDF", extensions: ["pdf"] }] });
   if (r.canceled || !r.filePath) return null;
   const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false, partition: "pdf-sans-reseau" } });
   w.webContents.session.webRequest.onBeforeRequest((d, ok) => ok({ cancel: !/^data:/.test(d.url) }));
@@ -145,7 +147,7 @@ ipcMain.handle("pdf", R(async (html, nom, options = {}) => {
     fs.writeFileSync(r.filePath, pdf);
   } finally { w.destroy(); }
   if (options.ranger) exiger().ajouterDocument(r.filePath, options.ranger);
-  shell.openPath(r.filePath); return r.filePath;
+  if (!process.env.COFFRE_PDF_DOSSIER) shell.openPath(r.filePath); return r.filePath;
 }));
 
 // ---- Archive universelle

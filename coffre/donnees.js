@@ -18,6 +18,7 @@ const VIDE = () => ({
   erp: { niveaux: [], commission_derniere: "", controles: [], rondes: [] },
   recus: { liste: [] },
   echeances: [],
+  modeles: {},
   documents: [],
   journal: [],
 });
@@ -52,7 +53,7 @@ class Donnees {
   tout() { return this.d; }
   // Remplace une section entière (asso, diagnostic, erp, echeances) ; les reçus et les documents ont leurs propres fonctions
   enregistrer(section, valeur, action) {
-    if (!["asso", "diagnostic", "erp", "echeances"].includes(section)) throw new Error("Section inconnue.");
+    if (!["asso", "diagnostic", "erp", "echeances", "modeles"].includes(section)) throw new Error("Section inconnue.");
     this.d[section] = valeur; this._noter(action || "Modification : " + section); this._ecrire(); return this.d[section];
   }
   _noter(action) { this.d.journal.unshift({ le: new Date().toISOString(), action: String(action).slice(0, 200) }); this.d.journal = this.d.journal.slice(0, 2000); }
@@ -89,12 +90,12 @@ class Donnees {
     const nom = path.basename(chemin);
     const doc = { id, nom, ext: path.extname(nom).slice(1).toLowerCase(), taille: contenu.length, sha256: crypto.createHash("sha256").update(contenu).digest("hex"),
       categorie: meta.categorie || "99", sous: meta.sous || "", titre: meta.titre || nom.replace(/\.[^.]+$/, ""), date: meta.date || "", echeance: meta.echeance || "",
-      note: meta.note || "", restreint: !!meta.restreint, ajoute_le: new Date().toISOString() };
+      note: meta.note || "", restreint: !!meta.restreint, piece: meta.piece || "", ajoute_le: new Date().toISOString() };
     this.d.documents.push(doc); this._noter(`Document ajouté : ${doc.titre}`); this._ecrire(); return doc;
   }
   modifierDocument(id, meta) {
     const doc = this.d.documents.find((x) => x.id === id); if (!doc) throw new Error("Document introuvable.");
-    for (const k of ["categorie", "sous", "titre", "date", "echeance", "note", "restreint"]) if (k in meta) doc[k] = k === "restreint" ? !!meta[k] : String(meta[k] || "");
+    for (const k of ["categorie", "sous", "titre", "date", "echeance", "note", "restreint", "piece"]) if (k in meta) doc[k] = k === "restreint" ? !!meta[k] : String(meta[k] || "");
     this._noter(`Document modifié : ${doc.titre}`); this._ecrire(); return doc;
   }
   supprimerDocument(id) {

@@ -9,6 +9,13 @@ il prend le nom, le logo et la couleur de votre association) et garde **sur son 
   **Ouvrir l'espace admin** qui ouvre le site de l'outil dans une fenêtre du logiciel (connexion gardée sur cet ordinateur).
 - **Documents** : statuts, PV, assurances, contrats, factures… rangés par catégorie (01 Gouvernance → 10 Accès restreint),
   **chaque fichier chiffré à part**, avec recherche, dates d'**échéance** et rappels.
+- **Pièces du dossier** : la liste des documents à avoir, obligatoires ou conseillés selon votre situation (salariés, accueil du public,
+  enfants, reçus fiscaux), avec un voyant vert / orange (à renouveler) / rouge (manquant) et un filtre « obligatoires manquantes ».
+  Pour 12 d'entre eux (statuts, liste des dirigeants, registre spécial, règlement intérieur, inventaire des biens, registre du personnel,
+  document unique des risques, registre d'accessibilité, fiche d'inscription, mise en sûreté des enfants, registre RGPD, PV d'AG),
+  un bouton **Compléter le doc** ouvre une page qui reprend la fiche de l'association, signale les informations manquantes et montre l'aperçu.
+- **Signature électronique simple** : chaque signataire signe à l'écran ; le PDF reçoit un certificat (date, heure, empreinte SHA-256 du contenu signé).
+  Toute modification après signature retire les signatures.
 - **Conformité** : un diagnostic des obligations (loi 1905, loi du 24 août 2021, reçus fiscaux, financements étrangers, ERP, enfants,
   données personnelles, salariés) en rouge / orange / vert, avec l'action à mener.
 - **Sécurité ERP** : calcul de l'**effectif** et de la **catégorie** (type V), **registre de sécurité** (contrôles périodiques, prochaines dates),
