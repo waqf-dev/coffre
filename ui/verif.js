@@ -189,20 +189,23 @@
     const texte = lu.lisible ? lu.texte : "", per = lu.lisible && p.id === "assurance" ? finDePeriode(texte) : null;
     let date = lu.lisible ? dateDuDocument(p.id, texte) : "", fin = per ? per.fin : "";
     if (per) date = per.debut;
+    let dateMain = false;
     if (!lu.lisible && !Object.keys(manuel).length) return { ...base, points: [], date: "", fin: "", ok: 0, manque: 0, main: 0 };
     const points = pointsDe(p, sit).map((x) => {
       const [t, m, obl, aide] = x;
       const auto = lu.lisible && (m === null ? (estPeriode(t) ? !!per : !!date) : m.every((r) => r.test(texte)));
       let etat = auto ? "auto" : "absent";
       const man = manuel[t];
-      if (!auto && man) {
+      // Correction à la main, y compris d'un point trouvé : passage surligné (jugé), validation forcée, ou mention écartée
+      if (man && man.rejete) etat = "rejete";
+      else if (man && (man.texte || man.force)) {
         const c = man.texte ? confirmer(x, man.texte) : { etat: "non" };
         etat = c.etat === "ok" ? "manuel" : c.etat === "souple" ? "souple" : man.force ? "force" : "non";
-        if (c.date && !date) date = c.date; if (c.fin && !fin) fin = c.fin;
+        if (c.date) { date = c.date; dateMain = true; } if (c.fin) fin = c.fin;
       }
       return { t, obl, aide, etat, ok: ["auto", "manuel", "souple", "force"].includes(etat) };
     });
-    return { ...base, points, date, fin, ok: points.filter((x) => x.ok).length, manque: points.filter((x) => !x.ok && x.obl).length,
+    return { ...base, points, date, dateMain, fin, ok: points.filter((x) => x.ok).length, manque: points.filter((x) => !x.ok && x.obl).length,
       main: points.filter((x) => x.etat === "souple" || x.etat === "force").length };
   }
   // Résumé court pour la vignette
@@ -212,7 +215,7 @@
     if (v.manque) return { t: `${v.manque} point(s) à revoir`, c: "warn" };
     return { t: `Contenu vérifié : ${v.ok}/${v.points.length}${v.main ? ` (${v.main} à confirmer par un professionnel)` : ""}`, c: v.main ? "warn" : "ok" };
   }
-  const ETATS = { auto: ["Trouvé", "ok"], manuel: ["Surligné : confirmé", "ok"], souple: ["Surligné : formulation différente, à confirmer", "warn"], non: ["Surligné : non confirmé", "bad"], force: ["Validé à la main", "warn"], absent: ["Non trouvé", "warn"] };
+  const ETATS = { auto: ["Trouvé", "ok"], manuel: ["Surligné : confirmé", "ok"], souple: ["Surligné : formulation différente, à confirmer", "warn"], non: ["Surligné : non confirmé", "bad"], force: ["Validé à la main", "warn"], absent: ["Non trouvé", "warn"], rejete: ["Écarté à la main : absent du document", "bad"] };
 
   Object.assign(PC, { ETATS, SOUPLE, pointsDe, confirmer, duree, MAJ_REGLES, RESERVE, infoDate, echeanceAuto, echeanceTexte, dates, dateDuDocument, finDePeriode, POINTS, verifier, resume });
 })();

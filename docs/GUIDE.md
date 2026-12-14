@@ -90,10 +90,11 @@ C'est une aide : elle repère la présence des mentions, pas leur rédaction. Le
 **sous réserve de validation par un professionnel** (juriste, avocat, expert-comptable).
 
 La vérification ouvre le **document à l'écran** : chaque mention trouvée y est **surlignée**, d'une couleur par point (bouton **Voir**
-pour s'y rendre). Mention non trouvée parce que rédigée autrement ? **Sélectionnez le passage à la souris**, cliquez **Surligner la
-sélection** sur le point, puis **Relancer la vérification** : le logiciel confirme si le passage contient bien ce qui est attendu
-(« confirmé »), s'il est formulé autrement (« à confirmer ») ou non (« non confirmé », avec l'explication). Pour un scan, **Valider
-quand même** marque un point vérifié à l'œil ; ces points restent signalés « à confirmer par un professionnel ».
+pour s'y rendre). Pour corriger, **sélectionnez un passage à la souris** : une fenêtre propose de l'associer à **un ou plusieurs points**
+(cochez-les), puis **Enregistrer**. C'est enregistré aussitôt, et pour chaque point le logiciel indique si le passage contient bien ce qui
+est attendu (« confirmé »), s'il est formulé autrement (« à confirmer ») ou non (« non confirmé », avec l'explication). Un point
+« Trouvé » à tort : **Pas dans le document** (ou sélectionnez le bon passage). **Annuler ma correction** revient au résultat automatique.
+Pour un scan, **Valider quand même** marque un point vérifié à l'œil ; ces points restent signalés « à confirmer par un professionnel ».
 
 ## 7. Conformité
 
