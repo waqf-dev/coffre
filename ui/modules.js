@@ -304,14 +304,14 @@
     });
   }
 
-  // ================================================================ Points de vigilance (id de page « conformite » conservé)
+  // ================================================================ Conformité* (id de page « conformite » conservé)
   PAGES.conformite = async (m) => {
     const D = S.D, rep = { ...(D.diagnostic.reponses || {}) };
     const dessiner = () => {
       const dg = RG.diagnostic(D.asso, rep, D.erp);
-      m.innerHTML = `<div class="entete"><div><h2>Points de vigilance</h2><p class="sub" style="margin:0">Auto-diagnostic des obligations de l'association, d'après vos réponses. Les réponses restent sur cet ordinateur.${D.diagnostic.le ? " Dernier enregistrement : " + new Date(D.diagnostic.le).toLocaleDateString("fr-FR") + "." : ""}</p></div>
+      m.innerHTML = `<div class="entete"><div><h2>Conformité*</h2><p class="sub" style="margin:0">Auto-diagnostic des obligations de l'association, d'après vos réponses. Les réponses restent sur cet ordinateur.${D.diagnostic.le ? " Dernier enregistrement : " + new Date(D.diagnostic.le).toLocaleDateString("fr-FR") + "." : ""}</p></div>
         <button class="btn p" id="cf-ok">Enregistrer le diagnostic</button></div>
-        <div class="msg info">Outil d'aide à l'organisation : il signale des points à examiner d'après vos réponses et les textes connus, il ne délivre aucun avis juridique et ne remplace pas un avocat, un expert-comptable ni un bureau de contrôle.</div>
+        <div class="msg info">* Outil d'aide à l'organisation : il signale des points à examiner d'après vos réponses et les textes connus, il ne délivre aucun avis juridique et ne remplace pas un avocat, un expert-comptable ni un bureau de contrôle.</div>
         ${!D.asso.regime ? '<div class="msg info">Indiquez d\'abord le régime de l\'association dans Réglages : les questions en dépendent.</div>' : ""}
         <div class="kpis">${dg.domaines.map((d) => `<a class="kpi ${d.etat === "bad" ? "rouge" : d.etat === "warn" ? "orange" : "vert"}" href="#d-${d.k}" style="text-decoration:none;color:inherit"><small>${esc(d.nom)}</small><b>${d.etat === "ok" ? "Rien à signaler" : d.nbRouge ? d.nbRouge + " point(s) important(s)" : d.nbOrange + " à vérifier"}</b></a>`).join("")}</div>
         ${dg.domaines.map((d) => `<div class="card" id="d-${d.k}" style="margin-top:14px"><h3><span class="feu ${d.etat}"></span> ${esc(d.nom)}</h3>

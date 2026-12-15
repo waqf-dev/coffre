@@ -162,7 +162,7 @@
     $("#nav").innerHTML = `<div class="asso ${am === "logo" ? "logo-seul" : ""}">${img}${am === "logo" ? "" : `<div><b>${esc(nomAffiche(a) || "Votre association")}</b><span>${esc({ 1905: "Association cultuelle (1905)", 1901: "Association loi 1901", mixte: "Associations 1905 et 1901" }[a.regime] || "")}</span></div>`}</div>
       ${item("accueil", "Accueil")}
       ${S.OUTILS.length ? '<div class="sep">Outils en ligne</div>' + S.OUTILS.map((o) => item("outil:" + o.id, o.nom)).join("") : ""}
-      <div class="sep">Gestion</div>${item("documents", "Documents")}${item("conformite", "Points de vigilance")}${item("securite", "Sécurité ERP")}${item("actes", "Actes et reçus")}${item("affichage", "Affichage")}
+      <div class="sep">Gestion</div>${item("documents", "Documents")}${item("conformite", "Conformité*")}${item("securite", "Sécurité ERP")}${item("actes", "Actes et reçus")}${item("affichage", "Affichage")}
       <div class="sep">Logiciel</div>${item("archives", "Sauvegardes et archives")}${item("reglages", "Réglages")}
       <div class="grow"></div><span id="prog" class="prog-txt" hidden></span><button id="nav-verrou"><span>Verrouiller</span></button>
       <div class="pied">Coffre ${esc(S.ETAT.version)} · logiciel libre</div>`;
@@ -201,7 +201,7 @@
     m.innerHTML = `<div class="entete"><div><h2>${esc(a.accueil || "Assalamou Aleykoum")}</h2><p class="sub" style="margin:0">${new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · données de l'association chiffrées sur cet ordinateur</p></div></div>
       <div class="kpis">
         ${cot ? `<button class="kpi vert" data-go="outil:${cot.o.id}"><small>Adhérents à jour</small><b>${esc(cot.t[1][1])} / ${esc(cot.t[0][1])}</b><em>${esc(cot.t[2][1])} à relancer · ${esc(cot.t[3][1])}</em></button>` : ""}
-        <button class="kpi ${dg.items.some((x) => x.etat === "bad") ? "rouge" : "vert"}" data-go="conformite"><small>Points de vigilance</small><b>${dg.items.filter((x) => x.etat === "bad").length} important(s)</b><em>${dg.items.filter((x) => x.etat === "warn" || x.etat === "neu").length} à vérifier · ${D.diagnostic.le ? "auto-diagnostic du " + new Date(D.diagnostic.le).toLocaleDateString("fr-FR") : "auto-diagnostic jamais fait"}</em></button>
+        <button class="kpi ${dg.items.some((x) => x.etat === "bad") ? "rouge" : "vert"}" data-go="conformite"><small>Conformité*</small><b>${dg.items.filter((x) => x.etat === "bad").length} important(s)</b><em>${dg.items.filter((x) => x.etat === "warn" || x.etat === "neu").length} à vérifier · ${D.diagnostic.le ? "auto-diagnostic du " + new Date(D.diagnostic.le).toLocaleDateString("fr-FR") : "auto-diagnostic jamais fait"}</em></button>
         <button class="kpi ${ctl.some((c) => c.e.etat === "bad") ? "rouge" : ctl.some((c) => c.e.etat === "warn") ? "orange" : ""}" data-go="securite"><small>Sécurité ERP</small><b>${ctl.length ? (ctl.filter((c) => c.e.etat === "ok").length + " / " + ctl.length) : "—"}</b><em>${ctl.length ? "contrôles à jour" : "registre à remplir"}</em></button>
         <button class="kpi" data-go="documents"><small>Documents rangés</small><b>${nbDocs}</b><em>${ech.filter((e) => e.p === "documents" && e.j <= 30).length} échéance(s) sous 30 jours</em></button>
         <button class="kpi" data-go="archives"><small>Outils sauvegardés</small><b>${S.OUTILS.filter((o) => o.derniere && o.derniere.ok).length} / ${S.OUTILS.length}</b><em>une copie chiffrée par jour</em></button>
