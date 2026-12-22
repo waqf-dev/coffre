@@ -10,6 +10,7 @@ for (const c of ["etat", "creer", "deverrouiller", "verrouiller", "choisirRacine
 // Fichiers glissés dans la fenêtre : chemin sur le disque (rangés ensuite, chiffrés, par le processus principal)
 API.cheminDe = (f) => webUtils.getPathForFile(f);
 API.surProgression = (fn) => ipcRenderer.on("progression", (_e, p) => fn(p));
+API.surImport = (fn) => ipcRenderer.on("importation", (_e, p) => fn(p));
 API.surMaj = (fn) => ipcRenderer.on("maj", () => fn());
 API.surMajLogiciel = (fn) => ipcRenderer.on("majLogiciel", (_e, x) => fn(x));
 contextBridge.exposeInMainWorld("coffre", API);

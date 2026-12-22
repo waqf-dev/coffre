@@ -137,17 +137,21 @@
   }
 
   // ---------------------------------------------------------------- Mise en page commune des documents PDF
+  // Couleur sur laquelle un logo blanc reste visible : celle de l'association, ou un fond sombre si elle est trop claire
+  const clarte = (h) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const couleurDe = (a) => (/^#[0-9a-f]{6}$/i.test(a.couleur || "") ? a.couleur : "#0b3b36");
+  const fondSombre = (c) => (clarte(c) > 0.45 ? "#14201e" : c);
   function page(asso, titre, corps, opts = {}) {
     const coul = /^#[0-9a-f]{6}$/i.test(asso.couleur || "") ? asso.couleur : "#0b3b36";
     return `<!doctype html><html lang="fr"><meta charset="utf-8"><title>${esc(titre)}</title><style>
 @page{size:A4;margin:0} *{box-sizing:border-box} body{margin:0;font:11.5pt/1.55 "Segoe UI",Arial,sans-serif;color:#111}
 .p{padding:14mm 18mm;position:relative} .en{display:flex;gap:12px;align-items:center;border-bottom:3px solid ${coul};padding-bottom:5mm;margin-bottom:8mm}
-.en img{height:18mm} .en b{font-size:14pt;display:block} .en span{font-size:9.5pt;color:#444}
+.en img{height:18mm} .en img.clair{background:${fondSombre(coul)};padding:2.5mm 3mm;border-radius:2.5mm;box-sizing:content-box;-webkit-print-color-adjust:exact} .en b{font-size:14pt;display:block} .en span{font-size:9.5pt;color:#444}
 h1{font-size:17pt;margin:0 0 6mm;color:${coul}} h2{font-size:12.5pt;margin:7mm 0 2mm} table{border-collapse:collapse;width:100%;font-size:10.5pt}
 td,th{border:1px solid #999;padding:5px 7px;text-align:left;vertical-align:top} th{background:#f1f1f1}
 .sig{display:grid;grid-template-columns:1fr 1fr;gap:14mm;margin-top:10mm} .sig div{border-top:1px solid #555;padding-top:2mm;min-height:20mm;font-size:10pt}
 .note{font-size:8.5pt;color:#555;border-top:1px solid #ccc;padding-top:2mm;margin-top:6mm} .cadre{border:1.5px solid #333;padding:4mm 5mm;margin:3mm 0}
-${opts.css || ""}</style><body><div class="p"><div class="en">${asso.logo ? `<img src="${asso.logo}">` : ""}<div><b>${esc(asso.nom || "Association")}</b><span>${esc([asso.adresse, [asso.code_postal, asso.ville].filter(Boolean).join(" ")].filter(Boolean).join(", "))}${asso.rna ? " · RNA " + esc(asso.rna) : ""}${asso.siret ? " · SIRET " + esc(asso.siret) : ""}</span></div></div>
+${opts.css || ""}</style><body><div class="p"><div class="en">${asso.logo ? `<img src="${asso.logo}"${asso.logo_ton === "clair" ? ' class="clair"' : ""}>` : ""}<div><b>${esc(asso.nom || "Association")}</b><span>${esc([asso.adresse, [asso.code_postal, asso.ville].filter(Boolean).join(" ")].filter(Boolean).join(", "))}${asso.rna ? " · RNA " + esc(asso.rna) : ""}${asso.siret ? " · SIRET " + esc(asso.siret) : ""}</span></div></div>
 <h1>${esc(titre)}</h1>${corps}</div></body></html>`;
   }
   const lignesTexte = (t) => esc(t).split(/\r?\n/).filter((x) => x.trim()).map((x) => `<li>${x}</li>`).join("");
@@ -204,24 +208,59 @@ ${opts.css || ""}</style><body><div class="p"><div class="en">${asso.logo ? `<im
   }
 
   // ---------------------------------------------------------------- Affiches (A4)
+  // c : couleur d'usage (rouge = incendie et interdiction, vert = évacuation) ; vide : couleur de l'association.
+  // picto : dessin vectoriel (viewBox 100×100, traits repris dans la couleur de l'affiche sur un disque blanc).
   const AFFICHES = [
-    { id: "incendie", t: "Consignes en cas d'incendie", n: "Obligatoire", c: "#c62f2f", corps: ["Gardez votre calme", "Donnez l'alerte : appelez le 18 ou le 112", "Faites évacuer par les sorties indiquées", "Ne revenez pas en arrière, n'utilisez pas l'ascenseur", "Rassemblez-vous au point de rassemblement"] },
-    { id: "sorties", t: "Sortie de secours : à laisser libre", n: "Obligatoire", c: "#16865a", corps: ["Ne rien poser devant cette porte", "Ni chaussures, ni chaises, ni poussettes", "Elle doit pouvoir s'ouvrir à tout moment"] },
-    { id: "fumer", t: "Interdiction de fumer", n: "Obligatoire", c: "#c62f2f", corps: ["Il est interdit de fumer et de vapoter dans les locaux", "Merci de respecter ce lieu"] },
-    { id: "capacite", t: "Capacité de la salle", n: "Recommandée", c: "#0b3b36", corps: ["Effectif maximal : {effectif} personnes", "Au-delà, merci de rejoindre les autres salles", "Les responsables peuvent refuser l'entrée"] },
-    { id: "effets", t: "Surveillez vos effets personnels", n: "Recommandée", c: "#0f4c45", corps: ["Ne laissez pas vos sacs ni vos téléphones sans surveillance", "L'association n'est pas responsable des pertes ou des vols"] },
-    { id: "dons", t: "Donner et recevoir son reçu", n: "Essentielle", c: "#7a4fb5", corps: ["Vos dons font vivre la mosquée", "Demandez votre reçu fiscal au trésorier", "Il ouvre droit à une réduction d'impôt"] },
-    { id: "permanence", t: "Permanence du bureau", n: "Essentielle", c: "#b45f00", corps: ["{permanence}", "Pour toute demande : {contact}"] },
-    { id: "mariage", t: "Pas de mariage religieux sans mariage civil", n: "Recommandée", c: "#14201e", corps: ["La loi interdit de célébrer un mariage religieux avant le mariage civil", "Présentez votre livret de famille ou votre acte de mariage"] },
+    { id: "incendie", t: "En cas d'incendie", n: "Obligatoire", c: "#c62f2f", sur: "Consignes de sécurité", urgence: [["18", "Pompiers"], ["112", "Urgences"], ["15", "SAMU"]],
+      corps: ["Gardez votre calme", "Donnez l'alerte : appelez le 18 ou le 112", "Faites évacuer par les sorties indiquées", "Ne revenez pas en arrière, n'utilisez pas l'ascenseur", "Rassemblez-vous au point de rassemblement"],
+      picto: '<path fill="currentColor" d="M52 8c4 18 26 28 26 52 0 18-13 32-28 32S22 78 22 61c0-11 6-20 12-26 0 8 3 13 8 15C38 34 44 18 52 8z"/><path fill="#fff" d="M51 52c3 9 13 14 13 25 0 8-6 13-13 13s-14-5-14-13c0-9 9-14 14-25z"/>' },
+    { id: "sorties", t: "Sortie de secours", n: "Obligatoire", c: "#12734c", sur: "À laisser libre en permanence",
+      corps: ["Ne rien poser devant cette porte", "Ni chaussures, ni chaises, ni poussettes", "Elle doit pouvoir s'ouvrir à tout moment"],
+      picto: '<g fill="currentColor"><path d="M58 10h32v80H58v-8h24V18H58z"/><circle cx="47" cy="22" r="8"/></g><g fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path d="M42 36l-6 22 14 10-2 20M36 58L26 76H10M42 36l14 12 12 2M42 36l-18 4-6 12"/></g>' },
+    { id: "fumer", t: "Interdiction de fumer", n: "Obligatoire", c: "#c62f2f", sur: "Dans tous les locaux",
+      corps: ["Il est interdit de fumer et de vapoter dans les locaux", "Merci de respecter ce lieu"],
+      picto: '<g fill="#14201e"><path d="M16 56h46v12H16zM66 56h5v12h-5zM75 56h5v12h-5z"/></g><path fill="none" stroke="#14201e" stroke-width="4" stroke-linecap="round" d="M76 50c0-10-14-8-14-18M68 50c0-6-14-6-14-16"/><g fill="none" stroke="currentColor" stroke-width="9"><circle cx="50" cy="50" r="44"/><path d="M19 19l62 62"/></g>' },
+    { id: "capacite", t: "Capacité de la salle", n: "Recommandée", sur: "Pour la sécurité de tous", grand: "{effectif}", legende: "personnes au maximum",
+      corps: ["Au-delà, merci de rejoindre les autres salles", "Les responsables peuvent refuser l'entrée"],
+      picto: '<g fill="currentColor"><circle cx="50" cy="28" r="13"/><path d="M28 80c0-22 10-33 22-33s22 11 22 33z"/><circle cx="20" cy="38" r="9"/><path d="M4 76c0-16 7-24 16-24 4 0 7 1 9 4-6 6-9 12-10 20z"/><circle cx="80" cy="38" r="9"/><path d="M96 76c0-16-7-24-16-24-4 0-7 1-9 4 6 6 9 12 10 20z"/></g>' },
+    { id: "effets", t: "Surveillez vos affaires", n: "Recommandée", sur: "Sacs, téléphones, portefeuilles",
+      corps: ["Ne laissez pas vos sacs ni vos téléphones sans surveillance", "L'association n'est pas responsable des pertes ou des vols"],
+      picto: '<path fill="none" stroke="currentColor" stroke-width="8" d="M34 38v-8c0-22 32-22 32 0v8"/><path fill="currentColor" d="M18 36h64l6 56H12z"/><circle cx="50" cy="60" r="8" fill="#fff"/><path fill="#fff" d="M46 62h8l3 18H43z"/>' },
+    { id: "dons", t: "Donner et recevoir son reçu", n: "Essentielle", sur: "Vos dons font vivre la mosquée",
+      corps: ["Faites votre don auprès du trésorier", "Demandez votre reçu fiscal", "Il ouvre droit à une réduction d'impôt"],
+      picto: '<path fill="currentColor" d="M50 58C30 44 20 34 20 23c0-9 7-15 15-15 7 0 12 4 15 9 3-5 8-9 15-9 8 0 15 6 15 15 0 11-10 21-30 35z"/><path fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" d="M8 70h16c10-6 18-2 30 0 8 2 6 11-2 11H36M56 80l26-13c8-3 13 6 6 10L60 92H28L8 86"/>' },
+    { id: "permanence", t: "Permanence du bureau", n: "Essentielle", sur: "Nous vous recevons", grand: "{permanence}", legende: "Pour toute demande : {contact}", corps: [],
+      picto: '<circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" stroke-width="9"/><path fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" d="M50 26v26l18 12"/>' },
+    { id: "mariage", t: "Pas de mariage religieux sans mariage civil", n: "Recommandée", sur: "Rappel de la loi",
+      corps: ["La loi interdit de célébrer un mariage religieux avant le mariage civil", "Présentez votre livret de famille ou votre acte de mariage"],
+      picto: '<g fill="none" stroke="currentColor" stroke-width="8"><circle cx="36" cy="58" r="26"/><circle cx="64" cy="58" r="26"/></g><path fill="currentColor" d="M36 12l10 10-10 12-10-12z"/>' },
   ];
   function afficheHtml(a, af, v = {}) {
-    const rempl = (s) => s.replace(/\{(\w+)\}/g, (m, k) => esc(v[k] ?? m));
-    return `<!doctype html><html lang="fr"><meta charset="utf-8"><style>@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",Arial,sans-serif}
-      .a{width:210mm;height:296mm;overflow:hidden;display:flex;flex-direction:column;background:${af.c};color:#fff;padding:22mm 18mm}
-      h1{font-size:40pt;line-height:1.05;margin:0 0 16mm;overflow-wrap:break-word} ul{list-style:none;padding:0;margin:0;font-size:22pt;line-height:1.35} li{margin:0 0 8mm;padding-left:14mm;position:relative}
-      li:before{content:"";position:absolute;left:0;top:4mm;width:7mm;height:7mm;border-radius:50%;background:#fff;opacity:.85}
-      .b{margin-top:auto;display:flex;align-items:center;gap:10px;font-size:13pt;border-top:2px solid #ffffff80;padding-top:6mm} .b img{height:16mm;background:#fff;border-radius:6px;padding:2px}</style>
-      <div class="a"><h1>${esc(af.t)}</h1><ul>${af.corps.map((x) => `<li>${rempl(x)}</li>`).join("")}</ul><div class="b">${a.logo ? `<img src="${a.logo}">` : ""}<span>${esc((a.affiche_nom === "usage" && a.nom_usage) || (a.affiche_nom === "sigle" && a.sigle) || a.nom || "")}${a.ville ? " · " + esc(a.ville) : ""}</span></div></div></html>`;
+    const rempl = (s) => esc(s).replace(/\{(\w+)\}/g, (m, k) => esc(v[k] ?? m));
+    const asso = couleurDe(a), coul = af.c || fondSombre(asso), pied = fondSombre(asso);
+    const nom = (a.affiche_nom === "usage" && a.nom_usage) || (a.affiche_nom === "sigle" && a.sigle) || a.nom || "";
+    const logo = a.logo ? `<img src="${a.logo}"${a.logo_ton === "clair" || a.logo_fond === "aucun" ? "" : ' class="boite"'}>` : "";
+    const brut = af.grand ? String(v[af.grand.slice(1, -1)] ?? "").trim() : "", grand = brut && brut !== "…" ? brut : "______"; // vide : ligne à compléter à la main
+    const legende = af.legende && (/\{(\w+)\}/.test(af.legende) && !String(v[af.legende.match(/\{(\w+)\}/)[1]] ?? "").trim() ? "" : af.legende);
+    // Taille du titre et du grand texte selon leur longueur, pour que tout tienne sur la page
+    const tt = af.t.length > 30 ? 34 : af.t.length > 20 ? 40 : 46, tg = grand.length <= 4 ? 130 : grand.length <= 16 ? 54 : 34;
+    return `<!doctype html><html lang="fr"><meta charset="utf-8"><title>${esc(af.t)}</title><style>@page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      body{margin:0;font-family:"Segoe UI",Arial,sans-serif;color:#14201e;background:#fff}
+      .a{width:210mm;height:296mm;overflow:hidden;display:flex;flex-direction:column}
+      header{background:${coul};color:#fff;text-align:center;padding:13mm 14mm 11mm;border-radius:0 0 14mm 14mm}
+      .rond{width:52mm;height:52mm;border-radius:50%;background:#fff;color:${coul};margin:0 auto 7mm;padding:9mm;box-shadow:0 0 0 3mm #ffffff40}.rond svg{width:100%;height:100%;display:block}
+      .sur{font-size:13pt;font-weight:700;letter-spacing:.12em;text-transform:uppercase;opacity:.85}
+      h1{font-size:${tt}pt;line-height:1.08;margin:3mm 0 0;font-weight:800;text-wrap:balance}
+      main{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:4mm;padding:6mm 16mm}
+      .grand{text-align:center}.grand b{display:block;font-size:${tg}pt;line-height:1.05;color:${coul};font-weight:800;text-wrap:balance}.grand span{display:block;font-size:19pt;margin-top:3mm}
+      .l{display:flex;align-items:center;gap:6mm;background:#f4f5f6;border-radius:5mm;padding:3.5mm 6mm;font-size:17.5pt;line-height:1.3;font-weight:600}
+      .l i{flex:none;width:11mm;height:11mm;border-radius:50%;background:${coul};color:#fff;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800;font-size:15pt}
+      .u{display:flex;gap:4mm}.u div{flex:1;border:1.2mm solid ${coul};border-radius:5mm;text-align:center;padding:1mm}.u b{display:block;font-size:34pt;line-height:1.1;color:${coul}}.u span{font-size:12pt;font-weight:700}
+      footer{background:${pied};color:#fff;display:flex;align-items:center;justify-content:center;gap:6mm;padding:5mm 14mm;min-height:28mm;font-size:15pt;font-weight:700;text-align:center}
+      footer img{height:19mm;max-width:60mm;object-fit:contain}footer img.boite{background:#fff;border-radius:3mm;padding:1.5mm}</style>
+      <div class="a"><header><div class="rond"><svg viewBox="0 0 100 100">${af.picto}</svg></div><div class="sur">${esc(af.sur)}</div><h1>${esc(af.t)}</h1></header>
+      <main>${af.grand ? `<div class="grand"><b>${esc(grand)}</b><span>${rempl(legende || "")}</span></div>` : ""}${af.corps.map((x, i) => `<div class="l"><i>${i + 1}</i><span>${rempl(x)}</span></div>`).join("")}${af.urgence ? `<div class="u">${af.urgence.map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join("")}</div>` : ""}</main>
+      <footer>${logo}<span>${esc(nom)}${a.ville ? "<br><small>" + esc(a.ville) + "</small>" : ""}</span></footer></div></html>`;
   }
 
   function registreHtml(a, erp) {

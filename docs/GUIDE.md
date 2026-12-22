@@ -98,6 +98,12 @@ passage. **Annuler ma correction** revient au résultat automatique pour ce poin
 **Réinitialiser mes corrections** (deux clics) les efface toutes.
 Pour un scan, **Valider quand même** marque un point vérifié à l'œil ; ces points restent signalés « à confirmer par un professionnel ».
 
+### Bibliothèque
+
+**Bibliothèque** (menu Gestion) garde tout le reste : archives de travail, affiches, présentations, comptes rendus. Les documents y sont
+classés par catégorie puis par dossier, avec une recherche. Ils ne comptent pas dans les pièces du dossier. Pour déplacer un document,
+**Modifier** puis cocher ou décocher « Ranger dans la Bibliothèque ».
+
 ## 7. Conformité
 
 Répondez aux questions (oui / non / je ne sais pas, dates), puis **Enregistrer le diagnostic**. Chaque domaine passe en vert, orange ou rouge
@@ -123,6 +129,7 @@ avec l'action à mener. Le diagnostic aide à ne rien oublier : il **ne remplace
 
 Affiches A4 à imprimer, aux couleurs de l'association : consignes incendie, sortie de secours, interdiction de fumer, capacité de la salle,
 effets personnels, dons et reçus, permanence du bureau, mariage civil.
+La page montre chaque affiche telle qu'elle sortira à l'impression. Un logo blanc est détecté et posé sur un fond de couleur.
 
 ## 11. Sauvegardes et archives
 

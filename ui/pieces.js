@@ -63,7 +63,7 @@
   function etat(D) {
     const s = situation(D), docs = D.documents || [];
     return PIECES.filter((p) => !p.si || p.si(s)).map((p) => {
-      const l = docs.filter((d) => d.piece === p.id).sort((x, y) => (y.date || y.ajoute_le).localeCompare(x.date || x.ajoute_le) || String(y.ajoute_le).localeCompare(String(x.ajoute_le)));
+      const l = docs.filter((d) => d.piece === p.id && !d.biblio).sort((x, y) => (y.date || y.ajoute_le).localeCompare(x.date || x.ajoute_le) || String(y.ajoute_le).localeCompare(String(x.ajoute_le)));
       const d = l[0];
       let e = "manquant", detail = p.n === "obl" ? "Manquant" : "Non fourni";
       if (d) {

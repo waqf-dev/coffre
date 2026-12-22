@@ -11,16 +11,28 @@ const { exporter } = require("./coffre/export");
 const { exporterArchive, CATEGORIES, PROFILS } = require("./coffre/archive");
 const MAJ = require("./coffre/miseajour");
 const { extraireTexte } = require("./coffre/texte");
+const { importerListe } = require("./coffre/importer");
 
 const REGLAGES = path.join(app.getPath("userData"), "emplacement.json");
 const racineParDefaut = () => process.env.COFFRE_RACINE || path.join(app.getPath("documents"), "Coffre");
 const lireRacine = () => { try { return JSON.parse(fs.readFileSync(REGLAGES, "utf8")).racine || racineParDefaut(); } catch (e) { return racineParDefaut(); } };
 let coffre = new Coffre(lireRacine());
 let fenetre = null, minuteur = null, enCours = false;
+// « --importer=<liste.json> » : documents rangés dès que le Coffre est ouvert (mot de passe maître tapé par la personne)
+const argImport = (argv) => { const a = argv.find((x) => x.startsWith("--importer=")); return a ? a.slice("--importer=".length) : null; };
+let aImporter = argImport(process.argv);
+async function importerSiDemande() {
+  if (!aImporter || !coffre.ouvert()) return;
+  const liste = aImporter; aImporter = null;
+  let bilan;
+  try { bilan = await importerListe(coffre.donnees, liste, (p) => envoyer("importation", p)); }
+  catch (e) { bilan = { erreur: e.message }; }
+  envoyer("importation", { fini: bilan });
+}
 const fenetresAdmin = new Map();
 
 if (!app.requestSingleInstanceLock()) app.quit();
-app.on("second-instance", () => { if (fenetre) { if (fenetre.isMinimized()) fenetre.restore(); fenetre.focus(); } });
+app.on("second-instance", (_e, argv) => { aImporter = argImport(argv) || aImporter; setTimeout(importerSiDemande, 300); if (fenetre) { if (fenetre.isMinimized()) fenetre.restore(); fenetre.focus(); } });
 
 function creerFenetre() {
   fenetre = new BrowserWindow({
@@ -61,8 +73,8 @@ const exiger = () => { if (!coffre.ouvert()) throw new Error("Coffre verrouillé
 ipcMain.handle("etat", R(() => ({ existe: coffre.existe(), ouvert: coffre.ouvert(), racine: coffre.racine, version: app.getVersion(), plateforme: process.platform,
   types: Object.fromEntries(Object.entries(OUTILS).map(([k, v]) => [k, { nom: v.nom, aide: v.aide }])),
   categories: CATEGORIES, profils: Object.fromEntries(Object.entries(PROFILS).map(([k, v]) => [k, v.nom])), maj: MAJ.etat() })));
-ipcMain.handle("creer", R(async (mdp) => { await coffre.creer(mdp); lancerMinuteur(); }));
-ipcMain.handle("deverrouiller", R(async (mdp) => { await coffre.deverrouiller(mdp); lancerMinuteur(); }));
+ipcMain.handle("creer", R(async (mdp) => { await coffre.creer(mdp); lancerMinuteur(); setTimeout(importerSiDemande, 800); }));
+ipcMain.handle("deverrouiller", R(async (mdp) => { await coffre.deverrouiller(mdp); lancerMinuteur(); setTimeout(importerSiDemande, 800); }));
 ipcMain.handle("verrouiller", R(() => { clearInterval(minuteur); coffre.verrouiller(); for (const w of fenetresAdmin.values()) if (!w.isDestroyed()) w.close(); }));
 ipcMain.handle("choisirRacine", R(async () => {
   if (coffre.ouvert()) throw new Error("Verrouillez d'abord le Coffre.");

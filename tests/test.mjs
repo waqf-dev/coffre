@@ -198,6 +198,17 @@ console.log('\nDonnées locales et archive')
     const t = D.tout().documents.find((y) => y.id === x.id).titre; D.supprimerDocument(x.id)
     return t === 'Assurance' && !fs.existsSync(path.join(R, '_Documents', x.id + '.doc')) && D.tout().documents.length === 2
   })
+  await ok('import par liste : rangement, Bibliothèque, doublons, hors dossier refusé, relance sans ajout', async () => {
+    const { importerListe } = require('../coffre/importer.js')
+    const dos = fs.mkdtempSync(path.join(os.tmpdir(), 'coffre-import-'))
+    fs.mkdirSync(path.join(dos, 'a')); fs.writeFileSync(path.join(dos, 'a', 'un.txt'), 'UN'); fs.writeFileSync(path.join(dos, 'a', 'copie.txt'), 'UN'); fs.writeFileSync(path.join(dos, 'deux.txt'), 'DEUX')
+    const liste = path.join(dos, 'liste.json'), E = new Donnees(fs.mkdtempSync(path.join(os.tmpdir(), 'coffre-i-')), cle); E.charger()
+    fs.writeFileSync(liste, JSON.stringify({ racine: dos, profil: { salaries: true }, fichiers: [{ rel: 'a/un.txt', categorie: '01', piece: 'statuts', biblio: true }, { rel: 'a/copie.txt', categorie: '07', biblio: true },
+      { rel: 'deux.txt', categorie: '07', biblio: true }, { rel: '../dehors.txt', categorie: '07' }] }))
+    const a = await importerListe(E, liste), b = await importerListe(E, liste)
+    const F = new Donnees(E.racine, cle); F.charger(); const d = F.tout().documents
+    return a.ajoutes === 2 && a.presents === 1 && a.erreurs.length === 1 && b.ajoutes === 0 && b.presents === 3 && d.length === 2 && d[0].biblio === false && d[1].biblio === true && d[1].chemin === 'deux.txt' && F.tout().asso.profil.salaries === true
+  })
   await ok('une copie du jour dans _Logiciel', () => D.copies().length === 1)
   D.enregistrer('erp', { niveaux: [{ nom: 'Salle', position: 'rdc', places: 0, bancs: 3, surface: 100 }], controles: [{ nom: 'Extincteurs', dernier: '2026-01-15', periodicite: 12, actif: true }], rondes: [{ le: '2026-02-01', par: 'X', ok: '6/6', anomalies: '' }] })
   const cible = fs.mkdtempSync(path.join(os.tmpdir(), 'coffre-archive-'))

@@ -29,7 +29,22 @@
   function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(e._t); e._t = setTimeout(() => (e.hidden = true), 3200); }
   const erreur = (e) => toast(e.message || String(e));
   async function pdf(html, nom, opts) { try { const p = await K.pdf(html, nom, opts); if (p) toast("PDF enregistré" + (opts && opts.ranger ? " et rangé dans Documents" : "")); return p; } catch (e) { erreur(e); } }
-  async function rechargerDonnees() { S.D = await K.donnees(); return S.D; }
+  async function rechargerDonnees() { S.D = await K.donnees(); if (S.D.asso.logo) S.D.asso.logo_ton = await tonLogo(S.D.asso.logo); return S.D; }
+  // « clair » : logo à fond transparent et très pâle (ex. tout blanc), à poser sur une couleur et jamais sur du blanc
+  const TONS = new Map();
+  function tonLogo(src) {
+    if (!TONS.has(src)) TONS.set(src, new Promise((ok) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"); x.drawImage(img, 0, 0, 64, 64);
+        const d = x.getImageData(0, 0, 64, 64).data; let vides = 0, somme = 0, n = 0;
+        for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 40) { vides++; continue; } somme += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) * d[i + 3] / 255; n += d[i + 3] / 255; }
+        ok(vides > 200 && n && somme / n > 190 ? "clair" : "fonce");
+      };
+      img.onerror = () => ok("fonce"); img.src = src;
+    }));
+    return TONS.get(src);
+  }
   async function enregistrer(section, valeur, action) { await K.enregistrer(section, valeur, action); await rechargerDonnees(); menu(); }
 
 
@@ -97,6 +112,16 @@
   window.U = { K, $, $$, esc, eur, quand, taille, msg, feuille, demander, toast, erreur, pdf, S, PAGES, enregistrer, rechargerDonnees, aller: (p) => aller(p), menu: () => menu(), nomAffiche, palette };
 
   K.surProgression((p) => { const e = $("#prog"); if (!e) return; e.hidden = !p; if (p) e.textContent = `Sauvegarde… ${p.i}/${p.n} (${p.table})`; });
+  K.surImport(async (p) => {
+    if (!p.fini) { const e = $("#prog"); if (e) { e.hidden = false; e.textContent = `Import des documents… ${p.i}/${p.n}`; } return; }
+    const b = p.fini; if (!S.ETAT || !S.ETAT.ouvert) return;
+    await rechargerDonnees(); aller("documents");
+    const f = feuille(b.erreur ? `<h2>Import impossible</h2><div class="msg err">${esc(b.erreur)}</div><div class="pied"><span class="grow"></span><button class="btn p" data-fermer>Fermer</button></div>`
+      : `<h2>Import terminé</h2><p><b>${b.ajoutes}</b> document(s) rangé(s) et chiffré(s)${b.presents ? `, ${b.presents} déjà présent(s)` : ""}${b.erreurs.length ? `, <b>${b.erreurs.length}</b> en erreur` : ""}.</p>
+        <p class="small muted">Les pièces du dossier sont dans « Documents », le reste dans « Bibliothèque ». Vos fichiers d'origine ne sont pas modifiés.</p>
+        ${b.erreurs.length ? `<ul class="small">${b.erreurs.slice(0, 30).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<div class="pied"><span class="grow"></span><button class="btn p" data-fermer>Fermer</button></div>`);
+    return f;
+  });
   K.surMaj(async () => { if (S.ETAT && S.ETAT.ouvert) { S.OUTILS = await K.outils(); if (S.PAGE === "accueil" || S.PAGE.startsWith("outil:")) aller(S.PAGE); } });
   K.surMajLogiciel((x) => { if (S.ETAT) S.ETAT.maj = x; if (!S.D) return; if (x.statut === "prete" || x.statut === "a_telecharger") menu(); if (S.PAGE === "reglages") aller("reglages"); });
 
@@ -158,11 +183,11 @@
   function menu() {
     const a = S.D.asso, b = badges();
     const item = (p, l) => `<button data-p="${esc(p)}" class="${S.PAGE === p ? "on" : ""}"><span>${esc(l)}</span>${b[p] && b[p].n ? `<span class="n ${b[p].r ? "r" : ""}">${esc(b[p].n)}</span>` : ""}</button>`;
-    const am = a.logo ? a.affiche_menu || "logo_nom" : "nom", img = a.logo && am !== "nom" ? `<img src="${a.logo}" alt="${esc(nomAffiche(a))}" class="${a.logo_fond === "aucun" ? "sans-fond" : ""}">` : "";
+    const am = a.logo ? a.affiche_menu || "logo_nom" : "nom", img = a.logo && am !== "nom" ? `<img src="${a.logo}" alt="${esc(nomAffiche(a))}" class="${a.logo_fond === "aucun" ? "sans-fond" : a.logo_ton === "clair" ? (contraste("#ffffff", palette(a.couleur)["--c"]) < 2 ? "fond-fonce" : "sans-fond") : ""}">` : "";
     $("#nav").innerHTML = `<div class="asso ${am === "logo" ? "logo-seul" : ""}">${img}${am === "logo" ? "" : `<div><b>${esc(nomAffiche(a) || "Votre association")}</b><span>${esc({ 1905: "Association cultuelle (1905)", 1901: "Association loi 1901", mixte: "Associations 1905 et 1901" }[a.regime] || "")}</span></div>`}</div>
       ${item("accueil", "Accueil")}
       ${S.OUTILS.length ? '<div class="sep">Outils en ligne</div>' + S.OUTILS.map((o) => item("outil:" + o.id, o.nom)).join("") : ""}
-      <div class="sep">Gestion</div>${item("documents", "Documents")}${item("conformite", "Conformité*")}${item("securite", "Sécurité ERP")}${item("actes", "Actes et reçus")}${item("affichage", "Affichage")}
+      <div class="sep">Gestion</div>${item("documents", "Documents")}${item("biblio", "Bibliothèque")}${item("conformite", "Conformité*")}${item("securite", "Sécurité ERP")}${item("actes", "Actes et reçus")}${item("affichage", "Affichage")}
       <div class="sep">Logiciel</div>${item("archives", "Sauvegardes et archives")}${item("reglages", "Réglages")}
       <div class="grow"></div><span id="prog" class="prog-txt" hidden></span><button id="nav-verrou"><span>Verrouiller</span></button>
       <div class="pied">Coffre ${esc(S.ETAT.version)} · logiciel libre</div>`;
@@ -375,10 +400,10 @@ Le logiciel ne sauvegardera plus cet outil et oubliera sa connexion sur cet ordi
         <h3 style="margin-top:16px">Affichage dans le logiciel</h3>
         <div class="f3"><div><label class="f">Nom affiché</label><select id="a-affnom">${[["denomination", "Dénomination sociale"], ["usage", "Nom d'usage"], ["sigle", "Sigle"]].map(([k, l]) => `<option value="${k}" ${(a.affiche_nom || "denomination") === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <div><label class="f">En haut du menu</label><select id="a-affmenu">${[["logo_nom", "Logo et nom"], ["nom", "Nom seul"], ["logo", "Logo seul"]].map(([k, l]) => `<option value="${k}" ${(a.affiche_menu || "logo_nom") === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-        <div><label class="f">Fond du logo</label><select id="a-fond"><option value="blanc">Fond blanc</option><option value="aucun" ${a.logo_fond === "aucun" ? "selected" : ""}>Sans fond (logo transparent)</option></select></div>
+        <div><label class="f">Fond du logo</label><select id="a-fond"><option value="auto">Automatique (selon la couleur du logo)</option><option value="aucun" ${a.logo_fond === "aucun" ? "selected" : ""}>Sans fond (logo transparent)</option></select></div>
         <div style="grid-column:span 2"><label class="f">Message d'accueil</label><input type="text" id="a-accueil" list="a-accueils" value="${esc(a.accueil || "Assalamou Aleykoum")}"><datalist id="a-accueils"><option value="Assalamou Aleykoum"><option value="Salam"><option value="Bonjour"><option value="Bienvenue"></datalist></div>
         <div><label class="f">Aperçu des couleurs</label><div class="row" id="a-apercu"></div></div></div>
-        <div id="a-m"></div><div class="pied">${a.logo ? '<img src="' + a.logo + '" style="height:40px" alt=""><button class="btn sm" id="a-sansLogo">Retirer le logo</button>' : ""}<span class="grow"></span><button class="btn p" id="a-ok">Enregistrer</button></div></div>
+        <div id="a-m"></div><div class="pied">${a.logo ? '<img src="' + a.logo + '" class="logo-apercu' + (a.logo_ton === "clair" ? " clair" : "") + '" alt=""><button class="btn sm" id="a-sansLogo">Retirer le logo</button>' : ""}<span class="grow"></span><button class="btn p" id="a-ok">Enregistrer</button></div></div>
 
       <div class="card" style="margin-top:14px"><h3>Applications liées</h3><p class="small muted">Choisissez les outils en ligne que votre association utilise. Chacun apparaît dans le menu avec son tableau de bord, une sauvegarde chiffrée par jour et un accès direct à son espace admin.</p>
         <div class="app-choix">${APPS.map(([k, n, d]) => { const l = S.OUTILS.filter((o) => o.type === k);
@@ -422,10 +447,12 @@ Le logiciel ne sauvegardera plus cet outil et oubliera sa connexion sur cet ordi
       catch (e) { msg($("#r-msg"), e.message); } finally { $("#r-ok").disabled = false; }
     };
   };
-  function reduire(f) { // logo réduit à 256 px, en PNG (data:)
+  function reduire(f) { // logo en PNG (data:), 1024 px pour rester net à l'impression (moins si l'image est très lourde)
     return new Promise((ok, ko) => { const img = new Image(), url = URL.createObjectURL(f);
-      img.onload = () => { const k = Math.min(1, 256 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL("image/png")); };
+      img.onload = () => { let cote = 1024, sortie;
+        do { const k = Math.min(1, cote / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); sortie = c.toDataURL("image/png"); cote = Math.round(cote * 0.75); } while (sortie.length > 600000 && cote > 200);
+        URL.revokeObjectURL(url); ok(sortie); };
       img.onerror = () => ko(new Error("Image illisible.")); img.src = url; });
   }
   function lier(type) {

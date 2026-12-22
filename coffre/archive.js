@@ -46,7 +46,8 @@ function exporterArchive({ donnees, lireDoc, cible, profil, restreint, exportsOu
   const ecrire = (rel, contenu) => { const p = path.join(racine, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, contenu); ecrits.push(rel); };
 
   // Documents
-  const docs = d.documents.filter((x) => P.filtre(x) && (restreint || (!x.restreint && x.categorie !== "10")));
+  // Les contrôles (préfecture, sécurité, reçus) ne reçoivent pas la Bibliothèque (brouillons, documents de travail)
+  const docs = d.documents.filter((x) => P.filtre(x) && (P.outils || !x.biblio) && (restreint || (!x.restreint && x.categorie !== "10")));
   const pris = new Set();
   for (const x of docs.sort((a, b) => String(a.date).localeCompare(String(b.date)))) {
     let rel = path.join(propre(nomCat(x.categorie)), x.sous ? propre(x.sous) : "", propre((x.date ? x.date + " - " : "") + x.titre) + (x.ext ? "." + x.ext : ""));

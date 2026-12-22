@@ -80,7 +80,9 @@ class Donnees {
   }
 
   // ---------------------------------------------------------------- Documents
-  ajouterDocument(chemin, meta) {
+  // differer : l'index n'est pas réécrit tout de suite (import groupé) ; appeler valider() ensuite
+  valider() { this._ecrire(); }
+  ajouterDocument(chemin, meta, { differer = false } = {}) {
     const contenu = fs.readFileSync(chemin);
     if (contenu.length > 200 * 1024 * 1024) throw new Error("Fichier trop gros (200 Mo au plus).");
     fs.mkdirSync(this.dossierDocs, { recursive: true });
@@ -90,12 +92,14 @@ class Donnees {
     const nom = path.basename(chemin);
     const doc = { id, nom, ext: path.extname(nom).slice(1).toLowerCase(), taille: contenu.length, sha256: crypto.createHash("sha256").update(contenu).digest("hex"),
       categorie: meta.categorie || "99", sous: meta.sous || "", titre: meta.titre || nom.replace(/\.[^.]+$/, ""), date: meta.date || "", echeance: meta.echeance || "",
-      note: meta.note || "", restreint: !!meta.restreint, piece: meta.piece || "", ajoute_le: new Date().toISOString() };
-    this.d.documents.push(doc); this._noter(`Document ajouté : ${doc.titre}`); this._ecrire(); return doc;
+      note: meta.note || "", restreint: !!meta.restreint, piece: meta.piece || "",
+      biblio: !!meta.biblio && !meta.piece, chemin: meta.chemin || "", ajoute_le: new Date().toISOString() };
+    this.d.documents.push(doc); this._noter(`Document ajouté : ${doc.titre}`); if (!differer) this._ecrire(); return doc;
   }
   modifierDocument(id, meta) {
     const doc = this.d.documents.find((x) => x.id === id); if (!doc) throw new Error("Document introuvable.");
-    for (const k of ["categorie", "sous", "titre", "date", "echeance", "note", "restreint", "piece"]) if (k in meta) doc[k] = k === "restreint" ? !!meta[k] : String(meta[k] || "");
+    for (const k of ["categorie", "sous", "titre", "date", "echeance", "note", "restreint", "piece", "biblio"]) if (k in meta) doc[k] = k === "restreint" || k === "biblio" ? !!meta[k] : String(meta[k] || "");
+    if (doc.piece) doc.biblio = false; // une pièce du dossier n'est jamais dans la Bibliothèque
     // Résultat de la dernière vérification du contenu (points trouvés ou non, version des règles)
     if ("verif" in meta) doc.verif = meta.verif && typeof meta.verif === "object" ? JSON.parse(JSON.stringify(meta.verif)) : null;
     this._noter(`Document modifié : ${doc.titre}`); this._ecrire(); return doc;

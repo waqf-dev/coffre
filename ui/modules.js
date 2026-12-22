@@ -85,7 +85,7 @@
       fiche({ categorie: p.cat, sous: p.sous, titre: p.t, date: "", echeance: "", note: "", restreint: false, piece: p.id, _nouveau: true }, async (meta) => K.ajouterDocuments(meta)); }));
   }
   PAGES.documents = async (m) => {
-    const D = await U.rechargerDonnees(), CATS = S.ETAT.categories, docs = D.documents;
+    const D = await U.rechargerDonnees(), CATS = S.ETAT.categories, docs = D.documents.filter((d) => !d.biblio);
     const nb = (c) => docs.filter((d) => d.categorie === c).length;
     const q = FD.q.toLowerCase();
     const liste = docs.filter((d) => (!FD.cat || d.categorie === FD.cat) && (!q || [d.titre, d.nom, d.sous, d.note].join(" ").toLowerCase().includes(q)))
@@ -119,8 +119,38 @@
     $$("[data-fait]", m).forEach((b) => (b.onclick = async () => { const l = D.echeances.map((e) => (e.id === b.dataset.fait ? { ...e, faite: !e.faite } : e)); await U.enregistrer("echeances", l, "Échéance mise à jour"); U.aller("documents"); }));
     $$("[data-supe]", m).forEach((b) => (b.onclick = async () => { await U.enregistrer("echeances", D.echeances.filter((e) => e.id !== b.dataset.supe), "Échéance supprimée"); U.aller("documents"); }));
   };
+  const retour = () => U.aller(S.PAGE === "biblio" ? "biblio" : "documents");
+
+  // ================================================================ Bibliothèque : tout le reste, par catégorie puis dossier
+  const BIB = { q: "", ouvertes: new Set() };
+  PAGES.biblio = async (m) => {
+    const D = await U.rechargerDonnees(), CATS = S.ETAT.categories, tous = D.documents.filter((d) => d.biblio), q = BIB.q.toLowerCase();
+    const liste = tous.filter((d) => !q || [d.titre, d.nom, d.sous, d.note, d.chemin].join(" ").toLowerCase().includes(q));
+    // Dossier affiché : chemin d'origine sans le nom du fichier ni le dossier de catégorie
+    const dossier = (d) => (d.chemin ? d.chemin.split(/[\\/]/).slice(1, -1).join(" › ") : d.sous) || "Divers";
+    const groupes = [...CATS, ["99", "Divers"]].map(([c, n]) => [c, n, liste.filter((d) => d.categorie === c)]).filter((g) => g[2].length);
+    const ligne = (d) => `<div class="ligne"><div><b>${esc(d.titre)}</b>${d.restreint ? ' <span class="pill bad">restreint</span>' : ""}<br><span class="small muted">${esc((d.ext || "").toUpperCase())} · ${U.taille(d.taille)}${d.date ? " · " + RG.dateFr(d.date) : ""}</span></div>
+      <button class="btn sm" data-ouv="${d.id}">Ouvrir</button><button class="btn sm" data-mod="${d.id}">Modifier</button></div>`;
+    const bloc = (l) => [...new Set(l.map(dossier))].sort((a, b) => a.localeCompare(b, "fr")).map((s) => `<h4>${esc(s)}</h4>${l.filter((d) => dossier(d) === s).sort((a, b) => a.titre.localeCompare(b.titre, "fr", { numeric: true })).map(ligne).join("")}`).join("");
+    m.innerHTML = `<div class="entete"><div><h2>Bibliothèque</h2><p class="sub" style="margin:0">${tous.length} document(s) chiffré(s), hors pièces du dossier</p></div>
+        <div class="row"><button class="btn p" id="bi-aj">Ajouter des documents</button></div></div>
+      <input type="search" id="bi-q" placeholder="Rechercher dans la bibliothèque…" value="${esc(BIB.q)}">
+      <div class="biblio" style="margin-top:12px">${groupes.map(([c, n, l]) => `<details data-c="${c}" ${q || BIB.ouvertes.has(c) ? "open" : ""}><summary>${c} ${esc(n)}<span class="pill neu">${l.length}</span></summary><div class="corps">${q || BIB.ouvertes.has(c) ? bloc(l) : ""}</div></details>`).join("") || '<p class="muted">Aucun document.</p>'}</div>`;
+    const brancher = (zone) => {
+      $$("[data-ouv]", zone).forEach((b) => (b.onclick = () => K.ouvrirDocument(b.dataset.ouv).catch(erreur)));
+      $$("[data-mod]", zone).forEach((b) => (b.onclick = () => fiche(tous.find((d) => d.id === b.dataset.mod))));
+    };
+    brancher(m);
+    // Les lignes d'une catégorie ne sont construites qu'à son ouverture (des centaines de documents)
+    $$("details", m).forEach((el) => (el.ontoggle = () => {
+      const c = el.dataset.c; if (!el.open) return BIB.ouvertes.delete(c);
+      BIB.ouvertes.add(c); const z = $(".corps", el); if (!z.innerHTML) { z.innerHTML = bloc(groupes.find((g) => g[0] === c)[2]); brancher(z); }
+    }));
+    const qi = $("#bi-q"); qi.oninput = () => { clearTimeout(qi._t); qi._t = setTimeout(() => { BIB.q = qi.value; U.aller("biblio").then(() => { const n = $("#bi-q"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }); }, 300); };
+    $("#bi-aj").onclick = () => fiche(null, async (meta) => K.ajouterDocuments(meta));
+  };
   function fiche(doc, ajouter, nbFichiers) {
-    const CATS = S.ETAT.categories, d = doc || { categorie: FD.cat || "01", sous: "", titre: "", date: "", echeance: "", note: "", restreint: FD.cat === "10", piece: "" };
+    const CATS = S.ETAT.categories, d = doc || { categorie: FD.cat || "01", sous: "", titre: "", date: "", echeance: "", note: "", restreint: FD.cat === "10", piece: "", biblio: S.PAGE === "biblio" };
     const nouveau = doc && doc._nouveau; if (nouveau) doc = null;
     const pieces = PC.etat(S.D);
     const f = feuille(`<h2>${doc ? "Modifier le document" : nouveau ? "Ajouter : " + esc(d.titre) : nbFichiers ? `Ranger ${nbFichiers} fichier(s)` : "Ajouter des documents"}</h2>
@@ -132,8 +162,9 @@
       <p class="small muted" id="df-aide" style="margin:4px 0 0"></p>
       <label class="f">Note</label><input type="text" id="df-note" value="${esc(d.note)}">
       <label class="check"><input type="checkbox" id="df-res" ${d.restreint ? "checked" : ""}> Accès restreint (exclu des archives sauf demande explicite)</label>
+      <label class="check"><input type="checkbox" id="df-bib" ${d.biblio ? "checked" : ""}> Ranger dans la Bibliothèque (hors pièces du dossier)</label>
       <div id="df-m"></div><div class="pied">${doc ? `<button class="btn d" id="df-sup">Supprimer</button><button class="btn" id="df-sous-enr">Enregistrer une copie…</button>${d.piece ? '<button class="btn" id="df-ver">Vérifier le contenu</button>' : ""}` : ""}<span class="grow"></span><button class="btn" data-fermer>Annuler</button><button class="btn p" id="df-ok">${doc ? "Enregistrer" : nbFichiers ? "Ranger" : "Choisir les fichiers…"}</button></div>`);
-    const remplir = () => { const c = CATS.find((x) => x[0] === $("#df-cat").value); $("#df-sous").innerHTML = ['', ...c[2]].map((s) => `<option ${s === d.sous ? "selected" : ""}>${esc(s)}</option>`).join(""); };
+    const remplir = () => { const c = CATS.find((x) => x[0] === $("#df-cat").value); $("#df-sous").innerHTML = [...new Set(['', ...c[2], ...(d.sous && c[0] === d.categorie ? [d.sous] : [])])].map((s) => `<option ${s === d.sous ? "selected" : ""}>${esc(s)}</option>`).join(""); };
     $("#df-cat").onchange = () => { remplir(); if ($("#df-cat").value === "10") $("#df-res").checked = true; }; remplir();
     $("#df-piece").onchange = () => { const p = pieces.find((x) => x.id === $("#df-piece").value); if (!p) return; d.sous = p.sous; $("#df-cat").value = p.cat; remplir(); const t = $("#df-titre"); if (t && !t.value) t.value = p.t; };
     // Aide sur les dates selon la pièce ; l'échéance suit la date tant qu'elle n'a pas été saisie à la main
@@ -148,7 +179,7 @@
     };
     $("#df-date").oninput = aide; $("#df-ech").oninput = () => { echAuto = !$("#df-ech").value; };
     const piecePrec = $("#df-piece").onchange; $("#df-piece").onchange = () => { piecePrec && piecePrec(); aide(); }; aide();
-    const meta = () => ({ piece: $("#df-piece").value, categorie: $("#df-cat").value, sous: $("#df-sous").value, titre: $("#df-titre") ? $("#df-titre").value.trim() : "", date: $("#df-date").value, echeance: $("#df-ech").value, note: $("#df-note").value.trim(), restreint: $("#df-res").checked });
+    const meta = () => ({ piece: $("#df-piece").value, categorie: $("#df-cat").value, sous: $("#df-sous").value, titre: $("#df-titre") ? $("#df-titre").value.trim() : "", date: $("#df-date").value, echeance: $("#df-ech").value, note: $("#df-note").value.trim(), restreint: $("#df-res").checked, biblio: $("#df-bib").checked });
     $("#df-ok").onclick = async () => {
       try {
         if (doc) { const mt = meta(); if (!mt.titre) mt.titre = doc.titre; await K.modifierDocument(doc.id, mt); }
@@ -157,11 +188,11 @@
           // Pièce du dossier : contenu vérifié et date retrouvée dans le document (un seul fichier : le résultat s'affiche)
           if (mt.piece) { f.fermer(); await U.rechargerDonnees(); for (const x of r) await verifierDoc(x, r.length === 1).catch(() => null); if (r.length > 1) U.aller("documents"); return; }
         }
-        f.fermer(); await U.rechargerDonnees(); U.aller("documents");
+        f.fermer(); await U.rechargerDonnees(); retour();
       } catch (e) { msg($("#df-m"), e.message); }
     };
     if (doc) {
-      $("#df-sup").onclick = async () => { f.fermer(); if (await demander(`Supprimer « ${doc.titre} » du Coffre ? La copie chiffrée est effacée (votre fichier d'origine, s'il existe encore, n'est pas touché).`, "Supprimer")) { await K.supprimerDocument(doc.id); await U.rechargerDonnees(); U.aller("documents"); } };
+      $("#df-sup").onclick = async () => { f.fermer(); if (await demander(`Supprimer « ${doc.titre} » du Coffre ? La copie chiffrée est effacée (votre fichier d'origine, s'il existe encore, n'est pas touché).`, "Supprimer")) { await K.supprimerDocument(doc.id); await U.rechargerDonnees(); retour(); } };
       if ($("#df-ver")) $("#df-ver").onclick = async () => { f.fermer(); await verifierDoc(doc, false).catch(erreur); voirDoc(doc.id); };
       $("#df-sous-enr").onclick = () => K.enregistrerDocumentSous(doc.id).then((p) => p && toast("Copie enregistrée")).catch(erreur);
     }
@@ -448,9 +479,12 @@
     m.innerHTML = `<h2>Affichage</h2><p class="sub">Affiches A4 aux couleurs de l'association, à imprimer</p>
       <div class="card" style="margin-bottom:14px"><div class="f3"><div><label class="f">Effectif (affiche capacité)</label><input type="text" id="af-ef" value="${esc(v.effectif)}"></div>
         <div><label class="f">Permanence</label><input type="text" id="af-pe" value="${esc(v.permanence)}"></div><div><label class="f">Contact</label><input type="text" id="af-co" value="${esc(v.contact)}"></div></div></div>
-      <div class="poster-grille">${RG.AFFICHES.map((x) => `<div class="poster"><div class="pv" style="background:${x.c}"><b>${esc(x.t)}</b><small>${esc(U.nomAffiche(a))}</small></div>
+      <div class="poster-grille">${RG.AFFICHES.map((x) => `<div class="poster"><div class="pv vrai" title="${esc(x.t)}"><iframe data-apercu="${x.id}" tabindex="-1" sandbox="" scrolling="no"></iframe></div>
         <div class="ft"><span class="pill ${x.n === "Obligatoire" ? "bad" : "neu"}">${esc(x.n)}</span><button class="btn sm" data-af="${x.id}">PDF</button></div></div>`).join("")}</div>`;
+    const valeurs = () => ({ effectif: $("#af-ef").value, permanence: $("#af-pe").value, contact: $("#af-co").value });
+    const apercus = () => $$("[data-apercu]", m).forEach((f) => { f.style.transform = `scale(${f.parentElement.clientWidth / 794})`; f.srcdoc = RG.afficheHtml(a, RG.AFFICHES.find((y) => y.id === f.dataset.apercu), valeurs()); });
+    apercus(); $$("#af-ef, #af-pe, #af-co", m).forEach((e) => (e.onchange = apercus));
     $$("[data-af]", m).forEach((b) => (b.onclick = () => { const x = RG.AFFICHES.find((y) => y.id === b.dataset.af);
-      pdf(RG.afficheHtml(a, x, { effectif: $("#af-ef").value, permanence: $("#af-pe").value, contact: $("#af-co").value }), "Affiche " + x.t, { ranger: { categorie: "09", sous: "Affiches", titre: "Affiche — " + x.t, date: RG.auj() } }); }));
+      pdf(RG.afficheHtml(a, x, valeurs()), "Affiche " + x.t, { ranger: { categorie: "09", sous: "Affiches", titre: "Affiche — " + x.t, date: RG.auj() } }); }));
   };
 })();
